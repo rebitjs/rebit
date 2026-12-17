@@ -53,9 +53,8 @@ jobs:
         if: steps.version.outputs.publish == 'true'
         run: |
           bun install --frozen-lockfile
-          bun run build
-          moon test --target wasm-gc
-          node tests/compiler.mjs
+          node node_modules/playwright-core/cli.js install --with-deps firefox webkit
+          bun run test:release
 
       - name: Publish with npm trusted publishing
         if: steps.version.outputs.publish == 'true'

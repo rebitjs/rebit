@@ -30,14 +30,14 @@ await writeFile(
 )
 // Use real CommonJS entry files for both require() and jest.requireActual().
 // Unmapped React paths must fail instead of resolving to the reference package.
-const bridge = folder + '/node_modules/rebit-bridge'
+const bridge = folder + '/node_modules/rebit-bridge' + (process.env.REBIT_DEV ? '-dev' : '') + (process.env.REBIT_FOCUSED ? '-focused' : '')
 const { default: entries } = await import('./entries.cjs')
 for (const name of ['react', 'react-dom']) await mkdir(bridge + '/' + name, { recursive: true })
 await copyFile('dist/core.wasm', bridge + '/core.wasm')
 // CommonJS tests require a synchronous entry, including inside jest.isolateModules.
 // Share just the compiled Wasm module. Every Jest module registry gets a new
 // Wasm instance, host state and copy of each public entry from the release build.
-const modules = [...new Set(Object.values(entries))]
+const modules = [...new Set(Object.values(entries)), './tests/upstream/act.mjs']
 await build({
   stdin: {
     contents: modules
@@ -47,6 +47,7 @@ await build({
   },
   bundle: true,
   platform: 'node',
+  define: { 'import.meta.env.DEV': String(!!process.env.REBIT_DEV), 'process.env.NODE_ENV': JSON.stringify(process.env.REBIT_DEV ? 'development' : 'production') },
   format: 'cjs',
   outfile: bridge + '/bundle.cjs',
   plugins: [

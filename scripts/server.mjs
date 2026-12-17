@@ -2,9 +2,10 @@ import { createServer } from 'node:http'
 import { readFile } from 'node:fs/promises'
 import { resolve, extname } from 'node:path'
 
-export async function serve({ isolated = false } = {}) {
+export async function serve({ isolated = false, onRequest } = {}) {
   const root = resolve('.bench')
   const server = createServer(async (req, res) => {
+    if (onRequest?.(req, res)) return
     const path = resolve(root, '.' + req.url.split('?')[0].replace(/\/$/, '/index.html'))
     if (!path.startsWith(root + '/')) return res.writeHead(403).end()
     try {

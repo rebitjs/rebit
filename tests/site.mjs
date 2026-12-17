@@ -321,7 +321,7 @@ try {
   for (const unit of ['tests','suites','tests']) {
     await page.click('#react-tests button[value='+unit+']')
     assert.equal(await page.getAttribute('#react-tests [aria-pressed=true]','value'),unit)
-    for (const key of ['web','client','recovery','streaming']) {
+    for (const key of ['web','development','client','recovery','streaming']) {
       const row = audit[key]
       const counts = unit === 'tests' ? [row.asserted+row.unasserted,row.failed,row.skipped] :
         [row.passedSuites,row.suites-row.passedSuites-row.skippedSuites,row.skippedSuites]
@@ -371,10 +371,14 @@ try {
   assert.equal(await page.locator('header').getByRole('link',{name:'GitHub'}).getAttribute('href'),github)
   const docIds = await page.locator('[id]').evaluateAll(nodes=>nodes.map(el=>el.id))
   const npmPackage = 'https://www.npmjs.com/package/rebitjs'
+  const compatibility = github + '/blob/main/COMPATIBILITY.md'
   assert.ok(homeLinks.includes(npmPackage) && docLinks.includes(npmPackage))
+  assert.ok(homeLinks.includes(compatibility) && docLinks.includes(compatibility))
+  assert.ok(homeLinks.includes(compatibility + '#performance'))
   for (const href of [...homeLinks, ...docLinks]) {
     const [path,id] = href.split('#')
     if (path === npmPackage || path === github || path === license || path.startsWith('https://react.dev/')) continue
+    if (path === compatibility && (!id || id === 'performance')) continue
     assert.ok(path === url || path === docs,href)
     if (id) assert.ok((path === url ? homeIds : docIds).includes(id),href)
   }

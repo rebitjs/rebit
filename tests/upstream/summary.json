@@ -19,6 +19,15 @@
     "failed": 0,
     "skipped": 18
   },
+  "development": {
+    "suites": 161,
+    "passedSuites": 152,
+    "skippedSuites": 9,
+    "asserted": 3659,
+    "unasserted": 365,
+    "failed": 0,
+    "skipped": 401
+  },
   "recovery": {
     "suites": 3,
     "passedSuites": 3,

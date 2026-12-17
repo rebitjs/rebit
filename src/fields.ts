@@ -1,3 +1,5 @@
+import { current } from './lifecycle.js'
+import { development } from './development.js'
 import { keepContent, isHydrating } from './hydrate.js'
 import type { Props } from './jsx-runtime.js'
 
@@ -11,8 +13,14 @@ type Tracker = { getValue(): string; setValue(value: string): void; stopTracking
 const fields = new WeakMap<Field, { props: Props; tracker?: Tracker }>()
 const changes = new WeakMap<Event, boolean>()
 const checkable = (field: Field) => field.type === 'radio' || field.type === 'checkbox'
-function fieldValue(value: any): string {
-  return typeof value === 'symbol' || typeof value === 'function' ? '' : '' + value
+function fieldValue(value: any, tag: string): string {
+  if (typeof value === 'symbol' || typeof value === 'function') return ''
+  try { return '' + value } catch (error) {
+    if (development)
+      console.error('Form field values (value, checked, defaultValue, or defaultChecked props) must be strings, not ' +
+        value.constructor?.name + '. This value must be coerced to a string before using it here.\n    at ' + tag)
+    throw error
+  }
 }
 function read(field: Field) {
   return checkable(field) ? String((field as HTMLInputElement).checked) : field.value
@@ -64,8 +72,8 @@ export function changed(event: Event): boolean {
   return result
 }
 function selectOptions(select: HTMLSelectElement, value: any, initial = false) {
-  const values = select.multiple ? new Set([value].flat().map(fieldValue)) : null
-  const desired = values ? '' : fieldValue(value)
+  const values = select.multiple ? new Set([value].flat().map(item => fieldValue(item, 'select'))) : null
+  const desired = values ? '' : fieldValue(value, 'select')
   let fallback: HTMLOptionElement | undefined
   for (const option of select.options) {
     if (!fallback && !option.disabled) fallback = option
@@ -80,7 +88,7 @@ function selectOptions(select: HTMLSelectElement, value: any, initial = false) {
   if (!values && fallback) fallback.selected = true
 }
 function writeValue(field: Field, value: any) {
-  const next = fieldValue(value)
+  const next = fieldValue(value, field.localName)
   if (field.type === 'number' && field.value !== '' && Number(field.value) === value) return
   if (field.value !== next) field.value = next
 }
@@ -95,7 +103,7 @@ function updateTextarea(field: HTMLTextAreaElement, p: Props, mount: boolean) {
     initial = Array.isArray(p.children) ? p.children[0] : p.children
   }
   if ((mount && !hydrating) || (p.value != null && !mount)) writeValue(field, p.value ?? initial ?? '')
-  const next = fieldValue((mount ? (p.value ?? initial) : (initial ?? p.value)) ?? '')
+  const next = fieldValue((mount ? (p.value ?? initial) : (initial ?? p.value)) ?? '', 'textarea')
   if (field.defaultValue !== next) field.defaultValue = next
 }
 function updateInput(field: HTMLInputElement, p: Props, prev?: Props) {
@@ -111,7 +119,7 @@ function updateInput(field: HTMLInputElement, p: Props, prev?: Props) {
   if (button && p.value == null) field.removeAttribute('value')
   else if (value != null) {
     if (!hydrating && (!prev || p.value != null)) writeValue(field, value)
-    const next = field.type === 'number' && p.value != null && !hydrating ? field.value : fieldValue(value)
+    const next = field.type === 'number' && p.value != null && !hydrating ? field.value : fieldValue(value, field.localName)
     if (field.defaultValue !== next || !field.hasAttribute('value')) field.defaultValue = next
   } else if (prev?.defaultValue != null) field.removeAttribute('value')
   const checked = p.checked ?? p.defaultChecked
@@ -122,8 +130,22 @@ function updateInput(field: HTMLInputElement, p: Props, prev?: Props) {
     if (field.getAttribute('name') !== '' + p.name) field.name = '' + p.name
   } else field.removeAttribute('name')
 }
+let warnedControl: Set<boolean> | undefined
 export function finishField(field: Field, props: Props) {
   const previous = fields.get(field)
+  if (development && previous && field.localName === 'input') {
+    const key = checkable(field) ? 'checked' : 'value'
+    const was = previous.props[key] != null
+    if (was !== (props[key] != null) && !warnedControl?.has(was)) {
+      ;(warnedControl ??= new Set()).add(was)
+      const change = was ? 'a controlled input to be uncontrolled' : 'an uncontrolled input to be controlled'
+      const direction = was ? 'a defined to undefined' : 'undefined to a defined value'
+      console.error('A component is changing ' + change + '. This is likely caused by the value changing from ' +
+        direction + ', which should not happen. Decide between using a controlled or uncontrolled input element ' +
+        'for the lifetime of the component. More info: https://react.dev/link/controlled-components\n    at input' +
+        (current?.name ? '\n    at ' + current.name : ''))
+    }
+  }
   if (field.localName === 'select') {
     const mode = !!props.multiple,
       before = previous && !!previous.props.multiple

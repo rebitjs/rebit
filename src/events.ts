@@ -48,6 +48,7 @@ export function withPortal(parent: Node, target: Node, marker: Node, render: () 
     const outlets = (root.outlets ??= new Map())
     let outlet = outlets.get(target)
     if (!outlet) {
+      if (target.nodeType === 1) (target as HTMLElement).onclick ??= enableBubbling
       outlets.set(target, (outlet = { count: 0, listeners: new Map() }))
       for (const name of root.listeners.keys()) listen(root, name, target, outlet.listeners)
     }

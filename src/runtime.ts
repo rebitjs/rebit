@@ -1,19 +1,21 @@
+import { updateHostProps } from './nesting.js'
+import { development, warnIterator, warnFunctionChild, withStack } from './development.js'
 import {isHeadNode, isSingleton, updateHead,releaseHead} from './client-head.js'
-import { scheduleWork, flushPendingRoots, isSyncBatch } from './scheduler.js'
+import { trackScheduling, scheduledRender, scheduleWork, flushPendingRoots, isSyncBatch } from './scheduler.js'
 import { assignAction, activeAction, type ActionGroup } from './actions.js'
 import { withPortal, releasePortal, portalAnchor } from './events.js'
 import { observeFragment, releaseFragment } from './fragment.js'
-import { isMarker, marker, nextSibling, remove, revealText } from './markers.js'
+import { isMarker, marker, nextSibling, remove, revealNode, virtualize } from './markers.js'
 import { wasm } from './wasm.js'
 import { attachView, detachView, deferRender } from './transitions.js'
 import { observeHost, refreshHost, releaseHost } from './visibility.js'
 import { invalidChild, iteratorFor, asArray } from './children.js'
-import { committing, maxWaves, observeLastWave, traceUpdate, checkUpdateLimit, Scope, current, beforeMutation, handleError, hostError, finish, dispose, renderComponent, commit, flushPassive } from './lifecycle.js'
+import { resolveType, getOwner, isCommitted, onInterrupt, stageMutation, warnOutsideAct, committing, maxWaves, observeLastWave, traceUpdate, checkUpdateLimit, Scope, current, beforeMutation, handleError, hostError, finish, dispose, renderComponent, commit, flushPassive } from './lifecycle.js'
 import { updateBinding } from './fields.js'
 import { finishElement, releaseElement, setProp } from './props.js'
-import { element, insert, clear, textNode } from './hydrate.js'
+import { element, insert, clear, textNode, isHydrating } from './hydrate.js'
 export { setProp } from './props.js'
-import { Fragment, type Props, type VNode } from './jsx-runtime.js'
+import { Fragment, validateKeys, type Props, type VNode } from './jsx-runtime.js'
 
 export const compare = Symbol('rebit.memo')
 export const textProp = Symbol('rebit.textProp')
@@ -142,26 +144,46 @@ export const text = (v: unknown) => v == null || typeof v === 'boolean' ? '' : S
 const empty: Props = {}
 // Setting innerHTML detaches every old child. Let reconciliation dispose
 // their refs and listeners first so this isn't mistaken for a foreign edit.
+const mountedHosts = new WeakSet<Element>()
 const pendingHTML = new WeakSet<HTMLElement>()
+function writeProp(el: HTMLElement, name: string, value: any, previous: any) {
+  if (scheduledRender() && !committing && isCommitted(el) && !isHydrating(el) && name !== 'ref')
+    stageMutation(() => setProp(el, name, value, previous))
+  else setProp(el, name, value, previous)
+}
+function writeText(node: Text, value: unknown) {
+  beforeMutation()
+  node.data = text(value)
+  if (!node.parentNode) revealNode(node)
+  refreshHost(node)
+}
 function diffProps(el: HTMLElement, old: Props = empty, next: Props,
   bind: (name: string, value: any, prev: any) => void) {
+  if (development && old !== empty) updateHostProps(el, next)
   for (const name in old) {
     if (name === 'children' || Object.hasOwn(next, name)) continue
     if (isSignal(old[name])) bind(name, undefined, old[name])
-    else setProp(el, name, undefined, old[name])
+    else writeProp(el, name, undefined, old[name])
   }
+  // Function actions take over these attributes on the server. Restore the
+  // explicit props when switching to a URL, even if their values are equal.
+  const restore = typeof old.action === 'function' && typeof next.action !== 'function'
+    ? /^(encType|method|target)$/
+    : typeof old.formAction === 'function' && typeof next.formAction !== 'function'
+      ? /^(name|formEncType|formMethod|formTarget)$/ : undefined
   for (const name in next) {
-    if (name === 'children' || (Object.is(old[name], next[name]) && !current?.root.replaying)) continue
+    if (name === 'children' || (Object.is(old[name], next[name]) && !current?.root.replaying && !restore?.test(name))) continue
     if (name==='dangerouslySetInnerHTML' && old.children!=null && next[name]!=null) {
       pendingHTML.add(el)
+      if (scheduledRender() && !committing) onInterrupt(() => { pendingHTML.delete(el) })
       continue
     }
     if (isSignal(next[name]) || isSignal(old[name])) bind(name, next[name], old[name])
     else {
-      try { setProp(el, name, next[name], old[name]) }
+      try { writeProp(el, name, next[name], old[name]) }
       catch (error) {
-        if (old===empty && !current) throw error
-        hostError(error)
+        if (!development && old===empty && !current) throw error
+        hostError(error, old === empty)
       }
     }
   }
@@ -200,17 +222,18 @@ function hostChildren(value:any):any {
     if (Array.isArray(child)) {
       if (!child.length) { simple=false; continue }
       const nested=hostChildren(child)
+      if (development) validateKeys(nested, 'Fragment')
       list[i]=nested
-      if (nested.some((v:any)=>v?.key!=null || typeof v?.type==='function' || Array.isArray(v))) simple=false
-    } else if (child?.key!=null || typeof child?.type==='function') simple=false
+      if (nested.some((v:any)=>v?.key!=null || typeof resolveType(v?.type)==='function' || Array.isArray(v))) simple=false
+    } else if (child?.key!=null || typeof resolveType(child?.type)==='function') simple=false
   }
   if (!simple) return list
   // Empty slots still count when matching later unkeyed siblings.
   return list.flat()
 }
 
-// Keep continuous input and transitions out of discrete event flushes.
 // Native listeners may bypass our event system, so read the browser event.
+let warnedRenderUpdates: Set<string> | undefined
 const continuous = /^(?:(?:mouse|pointer)(?:enter|leave|move|out|over)|drag(?:enter|leave|over)?|scroll|touchmove|wheel)$/
 export function deferredBatch(owner: Scope) {
   if (current === owner) return
@@ -219,9 +242,22 @@ export function deferredBatch(owner: Scope) {
   const event = window.event
   if (event && continuous.test(event.type)) return event
 }
-const pendingWrites = new WeakMap<ActionGroup | Event, (() => void)[]>()
+type Write = () => void
+const pendingWrites = new WeakMap<ActionGroup | Event, Write[]>()
+const continuousWrites = new WeakMap<Scope['root'], Set<Write>>()
+// Continuous input waits for the scheduler on its own. A synchronous
+// update on the same root includes that input, in submission order.
+export function includeContinuous(owner: Scope) {
+  const pending = continuousWrites.get(owner.root)
+  if (!pending) return
+  continuousWrites.delete(owner.root)
+  for (const apply of pending) apply()
+}
 export function deferUpdate(key: ActionGroup | Event, owner: Scope, write: () => void) {
   const action = activeAction
+  // Link a transition started after an await before the enclosing form
+  // action can settle, even if its render is scheduled on a later task.
+  if (action) assignAction(owner.root, action)
   let jobs = pendingWrites.get(key)
   if (!jobs) {
     const batch: (() => void)[] = []
@@ -239,27 +275,62 @@ export function deferUpdate(key: ActionGroup | Event, owner: Scope, write: () =>
     }
     if (!deferRender(run)) scheduleWork(run)
   }
-  jobs.push(() => {
-    if (owner.disposed) return
-    if (action) assignAction(owner.root, action)
-    write()
-  })
+  if ('transition' in key) jobs.push(() => { if (!owner.disposed) write() })
+  else {
+    let pending = continuousWrites.get(owner.root)
+    if (!pending) continuousWrites.set(owner.root, pending = new Set())
+    const apply = () => { if (pending.delete(apply) && !owner.disposed) write() }
+    pending.add(apply)
+    jobs.push(apply)
+  }
 }
 // Urgent writes can overtake a transition. Preserve their original position
 // so a functional update is replayed against the correct state on resume.
 export type DeferredWrites<T> = { waiting: number, writes: T[], base?: unknown }
 function insertNode(parent:Node,node:Node,before?:Node) {
-  beforeMutation()
+  // Keep the Wasm list's anchors live during a yield without exposing
+  // a partial mount. Cancelled scopes dispose these as ordinary markers.
+  if (scheduledRender() && !committing && node.parentNode === parent && isCommitted(parent) && !isHydrating(parent) && !isHeadNode(node)) {
+    // Reserve the move's position now. Subsequent mounts may also target
+    // this anchor before the scheduled work gets to commit.
+    const position = marker(parent)
+    insert(parent, position, portalAnchor(parent, node, before))
+    onInterrupt(() => remove(position))
+    stageMutation(() => {
+      insert(parent, node, position)
+      remove(position)
+    })
+    return
+  }
+  if (scheduledRender() && !committing && !getOwner().hydratable && isCommitted(parent) &&
+      !node.parentNode && !isMarker(node) && !current?.visibility && !current?.view && !current?.fragment &&
+      !isSingleton(parent) && !isHeadNode(node)) {
+    virtualize(node)
+    stageMutation(() => revealNode(node))
+    onInterrupt(() => remove(node as ChildNode))
+  } else beforeMutation()
   insert(parent,node,portalAnchor(parent,node,before))
   if (current?.fragment) observeFragment(parent,node)
   if (current?.visibility && !isHeadNode(node)) observeHost(parent,node)
   if (current?.view) attachView(parent,node)
 }
 const host = {
+  onInterrupt, stageMutation,
   undef: () => undefined,
   same: Object.is,
   call0: (fn: Function) => fn(),
   call1: (fn: Function, arg: unknown) => fn(arg),
+  eagerState(update: Function, previous: unknown) {
+    try {
+      const next = update(previous)
+      if (Object.is(next, previous)) return previous
+      // Function-valued state must not be invoked a second time as an updater.
+      return typeof next === 'function' ? () => next : next
+    } catch {
+      // Let the render retry the update under its normal error boundary.
+      return update
+    }
+  },
   isFn: (v: unknown) => typeof v === 'function',
   fail(message: string) { throw new Error(message) },
   callback: (fn: Function) => fn,
@@ -267,13 +338,33 @@ const host = {
     const owner = current
     let deferred: DeferredWrites<unknown> | undefined
     return (value:unknown) => {
+      if (development && owner) {
+        warnOutsideAct(owner)
+        if (current && current !== owner && (current.classRender || current.renderingHooks) &&
+          current.name && !owner.stateNode && !warnedRenderUpdates?.has(current.name)) {
+          ;(warnedRenderUpdates ??= new Set()).add(current.name)
+          const source = current.name, target = current.parent?.name || source
+          withStack(null, () => console.error('Cannot update a component (`' + owner.name + '`) while rendering a different component (`' +
+            source + '`). To locate the bad setState() call inside `' + source +
+            '`, follow the stack trace as described in https://react.dev/link/setstate-in-render\n    at ' +
+            target))
+        }
+      }
       if (owner) traceUpdate(owner)
       const key = owner && deferredBatch(owner)
       if (owner && key) {
         const queue: DeferredWrites<unknown> = deferred ?? { waiting: 0, writes: [] }
-        deferUpdate(key, owner, () => {
+        const apply = () => {
           if (--queue.waiting || deferred !== queue) return
           deferred = undefined
+          // A yielded render may already have consumed the Wasm state slot.
+          // If interrupted, put these writes back ahead of the urgent write.
+          if (scheduledRender() && !committing) onInterrupt(() => {
+            if (owner.disposed || deferred) return
+            deferred = queue
+            queue.waiting++
+            deferUpdate(key, owner, apply)
+          })
           if (queue.writes.length === 1) return fn(queue.writes[0])
           fn((previous: unknown) => {
             let state = 'base' in queue ? queue.base : previous
@@ -281,7 +372,8 @@ const host = {
               state = typeof write === 'function' ? write(state) : write
             return state
           })
-        })
+        }
+        deferUpdate(key, owner, apply)
         deferred = queue
         queue.waiting++
         queue.writes.push(value)
@@ -289,6 +381,7 @@ const host = {
       }
       if (owner && activeAction) assignAction(owner.root)
       else owner?.root.interrupt?.(owner)
+      if (owner && !current) includeContinuous(owner)
       if (deferred) {
         if (typeof value !== 'function') deferred = undefined
         else {
@@ -390,6 +483,7 @@ const host = {
       try { render(v) } finally { unmount() }
     },
     render(v: unknown) {
+      if (development && Array.isArray(v)) validateKeys(v, 'Root')
       flushPassive()
       const focused = typeof document === 'undefined' ? null : document.activeElement as HTMLElement | null
       render(v)
@@ -408,7 +502,7 @@ const host = {
     if (v.type === Fragment && v.props.ref!=null) return 2
     if (Array.isArray(v) || v.type === Fragment) return 3
     if (v.$$typeof!==Symbol.for('react.element')) {
-      if (typeof v.type === 'function') return 2
+      if (typeof resolveType(v.type) === 'function') return 2
       if (typeof v.type === 'string') return 1
     }
     if (v.type?.clone) return 5
@@ -417,7 +511,7 @@ const host = {
     handleError(current,invalidChild(v),true)
     return 8 // An empty anchor until the error boundary renders.
   },
-  tag: (v: any) => v?.type,
+  tag: (v: any) => v?.type ?? v?.containerInfo,
   key: (v: any) => v?.key == null ? '' : v.type?.clone ? v.key : '$'+v.key,
   // Only a mismatched suffix needs an index. Keep string hashing in the
   // engine that owns the keys and pass the map to MoonBit as an externref.
@@ -426,6 +520,7 @@ const host = {
   findKey: (index: Map<string, number>, key: string) => index.get(key) ?? -1,
   props: (v: VNode) => v.props,
   children(v: VNode) {
+    if (v.$$typeof === Symbol.for('react.portal')) return (v as unknown as { children: unknown }).children
     if(v.type==='title') {
       const children=v.props.children
       const title=Array.isArray(children)?children.length===1 ? children[0] : null : children
@@ -433,7 +528,24 @@ const host = {
     }
     if (v.type === 'textarea' || v.type === 'noscript') return undefined
     const children=Array.isArray(v) ? v : v.props ? v.props.children : asArray(v)
-    return hostChildren(children)
+    if (development && typeof v.type === 'string') {
+      if (typeof children === 'function') warnFunctionChild(children, v.type, current?.name)
+      if (typeof children === 'object' && !Array.isArray(children) && iteratorFor(children)) {
+        if (typeof children.next === 'function') warnIterator(v.type, current?.name)
+        if (children instanceof Map)
+          console.error('Using Maps as children is not supported. Use an array of keyed ReactElements instead.\n    at ' + v.type + (current?.name ? '\n    at ' + current.name : ''))
+        const items = asArray(children)
+        validateKeys(items, v.type, false, true)
+        return items
+      }
+    }
+    const result = hostChildren(children)
+    if (development && Array.isArray(result)) {
+      if (typeof v.type === 'string')
+        for (const child of result) if (typeof child === 'function') warnFunctionChild(child, v.type, current?.name)
+      validateKeys(result, typeof v.type === 'string' ? v.type : 'Root')
+    }
+    return result
   },
   count: (v: any) => Array.isArray(v) ? v.length : v == null ? 0 : 1,
   item: (v: unknown, i: number) => Array.isArray(v) ? v[i] : v,
@@ -496,7 +608,7 @@ const host = {
       if ((typeof a === 'number' || typeof a === 'string') && typeof a === typeof b)
         return Object.is(a, b) ? 2 : 3
     }
-    return (next.type as any)[compare]?.(prev.props, next.props) ? 2 : 1
+    return resolveType(next.type)[compare]?.(prev.props, next.props) ? 2 : 1
   },
   patchTextTemplate(root: Node, view: TemplateView, v: VNode) {
     // The compiler creates a private, single-slot array on mount. Keep its
@@ -504,7 +616,11 @@ const host = {
     const node = root.lastChild
     if (node?.nodeType !== 3 || typeof view.props[0] === 'object') return false
     const value = v.props[(v.type as any)[textProp]]
-    ;(node as Text).data = String(value)
+    if (scheduledRender() && !committing && isCommitted(node)) {
+      const previous = view.props[0]
+      onInterrupt(() => { view.props[0] = previous })
+      stageMutation(() => writeText(node as Text, value))
+    } else (node as Text).data = String(value)
     view.props[0] = value
     return true
   },
@@ -513,14 +629,29 @@ const host = {
   renderComponent, finishScope:finish, disposeScope:dispose,
   finishElement(el:HTMLElement,props:Props) {
     try {
+      if (development && !current && getOwner().hostFailure) return
+      if (getOwner().hydration?.interrupted && getOwner().mismatch) return
+      if (scheduledRender() && !committing && isCommitted(el) && !isHydrating(el) && !isHeadNode(el)) {
+        stageMutation(() => {
+          finishElement(el,props,isSignal)
+          if (pendingHTML.delete(el)) setProp(el,'dangerouslySetInnerHTML',props.dangerouslySetInnerHTML,undefined)
+        })
+        return
+      }
       finishElement(el,props,isSignal)
+      if (development) mountedHosts.add(el)
       if (pendingHTML.delete(el)) setProp(el,'dangerouslySetInnerHTML',props.dangerouslySetInnerHTML,undefined)
       if (isHeadNode(el)) updateHead(el,props)
       else if (current?.visibility) refreshHost(el)
-    } catch (error) { hostError(error) }
+    } catch (error) { hostError(error, !development || !mountedHosts.has(el)) }
   },
   releaseElement(el:HTMLElement, vnode:VNode) { if (releaseHead(el,vnode.props) === false) return true; detachView(el); releaseFragment(el); releaseHost(el); releaseElement(el); return isSingleton(el) },
-  nextSibling, marker, withPortal,
+  nextSibling, withPortal,
+  marker(parent: Node) {
+    const node = marker(parent)
+    if (scheduledRender() && !committing) onInterrupt(() => remove(node))
+    return node
+  },
   element: (v:VNode,parent:Node,before?:Node) => element(v.type as string,parent,v.props,before),
   // Suspended, ordinary children, one compatible template, or identical.
   matchRoot(prev: TemplateView | undefined, v: TemplateView | undefined) {
@@ -538,7 +669,10 @@ const host = {
   patchTemplate: (node: Node, v: TemplateView, prev: TemplateView, connect: Function) =>
     v.type.patch(node, v.props, prev.props, connect),
   text: (v: unknown,parent:Node) => textNode(text(v),parent),
-  setText: (node: Text, v: unknown) => { beforeMutation(); node.data = text(v); if (!node.parentNode) revealText(node); refreshHost(node) },
+  setText(node: Text, v: unknown) {
+    if (scheduledRender() && !committing && isCommitted(node)) stageMutation(() => writeText(node, v))
+    else writeText(node, v)
+  },
   setProp(el:HTMLElement,name:string,value:any,prev:any) {
     if (updateBinding(el,name,value)) return
     setProp(el,name,value,prev)
@@ -552,12 +686,12 @@ const host = {
     releasePortal(node)
     if (isSingleton(node)) return
     if (!node.parentNode && !isMarker(node)) {
-      hostError(new DOMException('The node to be removed is not a child of this node.', 'NotFoundError'))
+      hostError(new DOMException('The node to be removed is not a child of this node.', 'NotFoundError'), false)
     } else remove(node)
   },
   clear,
   clearList(parent: Element, first: Node, last: Node, end?: Text) {
-    if (parent.firstChild !== first || isSingleton(parent)) return false
+    if (scheduledRender() || parent.firstChild !== first || isSingleton(parent)) return false
     if (end) {
       if (parent.lastChild !== end || last.nextSibling !== end) return false
       parent.replaceChildren(end)
@@ -574,6 +708,8 @@ const imports = {
     'moonbit:ffi': { make_closure: (fn: Function, context: unknown) => fn.bind(null, context) },
   }
 export const runtime = new WebAssembly.Instance(wasm, imports).exports as Record<string, (...args: any[]) => any>
+
+trackScheduling(runtime.setScheduled)
 
 // Layout effects can schedule another render in the same commit. Drain that
 // work before returning from act/flushSync, including nested class updates.

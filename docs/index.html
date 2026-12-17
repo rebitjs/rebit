@@ -14,7 +14,7 @@
   <div class="masthead">
     <header class="wrap">
       <a class="brand" href="../"><img src="/site/rabbit.svg" alt="" width="32" height="32">Rebit</a>
-      <span class="version">v0.1.1</span>
+      <span class="version">v0.2.0</span>
       <a class="github-link" href="https://github.com/rebitjs/rebit" aria-label="GitHub" title="Rebit on GitHub"></a>
       <nav id="navigation" aria-label="Main">
         <a href="../#why">Why Rebit</a>
@@ -239,7 +239,7 @@ npm install -D vite@7</code></pre>
 
       <section id="runtime">
         <h2>Runtime &amp; compatibility</h2>
-        <p>Rebit targets React 19 production APIs. Compatibility is experimental. Check <a href="../#react-tests">the React test results</a> and test your own libraries, forms, events and hydration.</p>
+        <p>Rebit targets React 19.3.1 web apps in development and production, including Vite and Node server rendering, streaming and hydration. See the <a href="../#react-tests">React test results</a> and the <a href="https://github.com/rebitjs/rebit/blob/main/COMPATIBILITY.md">compatibility matrix</a> for the tested environments and libraries.</p>
         <ul>
           <li><strong>Browser support.</strong> The runtime needs ES modules, top-level await, WasmGC and WebAssembly JavaScript string builtins. There is no JavaScript fallback.</li>
           <li><strong>Deployment.</strong> Ship all of Vite’s output. If startup fails, check that the Wasm URL returns the binary with <code>application/wasm</code>. An HTML fallback can also return HTTP 200.</li>

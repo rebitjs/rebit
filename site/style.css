@@ -172,9 +172,9 @@ progress::-webkit-progress-value { background: var(--mint) }
 .test-counts span:last-child b,.test-bar i:last-child { --result: #98aeff }
 .test-bar { display: flex; height: 10px }
 .test-bar i { background: currentColor; flex-basis: 0 }
-#audit-web .test-counts { margin: 24px 0 12px; font-size: 16px }
-#audit-web b { display: block; font: 400 clamp(38px,4vw,58px)/1 var(--display) }
-#audit-web .test-bar { height: 16px }
+.audit-total .test-counts { margin: 8px 0 12px; font-size: 16px }
+.audit-total b { display: block; font: 400 clamp(38px,4vw,58px)/1 var(--display) }
+.audit-total .test-bar { height: 16px }
 #audit-note { font-size: 15px; margin-top: 16px }
 @media (max-width: 480px) {
   .test-counts { font-size: 12px }

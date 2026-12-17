@@ -1,5 +1,7 @@
+import { renderer } from './exotic.js'
 import { Cell, compare, isSignal, setProp, shallowEqual, text, textProp } from './runtime.js'
-import { current } from './lifecycle.js'
+import { scheduledRender } from './scheduler.js'
+import { current, committing, isCommitted, stageMutation } from './lifecycle.js'
 import { jsx, type Key, type VNode } from './jsx-runtime.js'
 
 type Shape = [tag: string, attrs: [string, string | number, boolean?][], children: (Shape | string | number)[]]
@@ -170,6 +172,7 @@ export function template(shape: Shape, resolve?: Resolver | null, delegateClicks
       if (nodes !== null) type.patch(root, values, undefined, connect, nodes)
     },
     patch(root: Clone, values: unknown[], prev: unknown[] | undefined, connect: Connect, nodes?: Node[]) {
+      const staged = !!prev && scheduledRender() && !committing && isCommitted(root)
       nodes ??= root[targets]
       for (let i=0; i<slots.length; i++) {
         const slot = slots[i]
@@ -188,14 +191,22 @@ export function template(shape: Shape, resolve?: Resolver | null, delegateClicks
             continue
           }
           if (value instanceof Cell && value.attach(root, index, node, name, slot.container)) continue
-        } else if (old instanceof Cell) old.detach(root, index)
+        } else if (old instanceof Cell) {
+          if (staged) stageMutation(() => old.detach(root, index))
+          else old.detach(root, index)
+        }
         const tree = !name && region(value)
         const wasTree = !name && region(old)
         // A sole child owns its container. Only mixed siblings need an
         // anchor. Restore a text target when switching back to a scalar.
         const owner = singleChild ? root : slot.container ? node : null
         if (owner && !tree) {
-          node = !wasTree && owner.lastChild ? owner.lastChild : owner.appendChild(owner.ownerDocument!.createTextNode(''))
+          if (!wasTree && owner.lastChild) node = owner.lastChild
+          else {
+            node = owner.ownerDocument!.createTextNode('')
+            if (staged) stageMutation(() => owner.appendChild(node))
+            else owner.appendChild(node)
+          }
         }
         if (value instanceof Projection) {
           const { items, mapper } = value
@@ -208,11 +219,15 @@ export function template(shape: Shape, resolve?: Resolver | null, delegateClicks
             continue
           }
           const children = items.map(mapper)
-          value.memo = !!children.length && (children[0].type as any)[compare] === shallowEqual
+          value.memo = !!children.length && renderer(children[0].type)[compare] === shallowEqual
           value = children
         }
         if (tree && owner) {
-          if (!wasTree) owner.lastChild?.remove()
+          if (!wasTree && owner.lastChild) {
+            const previous = owner.lastChild
+            if (staged) stageMutation(() => previous.remove())
+            else previous.remove()
+          }
           connect(String(i), undefined, '', value, old, owner, true, -1)
           continue
         }
@@ -220,6 +235,14 @@ export function template(shape: Shape, resolve?: Resolver | null, delegateClicks
         // first one, leaving purely scalar templates free of per-clone arrays.
         if (tree && !root[targets])
           nodes = root[targets] = nodes ?? slots.map(slot => locate(root, slot))
+        if (staged && !tree && !wasTree && !isSignal(value) && !isSignal(old)) {
+          stageMutation(() => {
+            if (delegateClicks && name === 'onClick') setClick(node as HTMLElement, value, slot.ignoresEvent)
+            else if (name) setProp(node as HTMLElement, name, value, old)
+            else (node as Text).data = text(value)
+          })
+          continue
+        }
         if (delegateClicks && name === 'onClick') {
           // A signal-valued handler uses the ordinary tracked event binding.
           if (isSignal(value)) {

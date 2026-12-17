@@ -166,20 +166,25 @@ lines.push(
   'Regenerate this file with `bun run test:react:report --write` after the web and remaining runs. Use `--repository` when reporting a single `test:react:all` run.'
 )
 if (process.argv.includes('--write')) {
-  writeFileSync(new URL('./RESULTS.md', import.meta.url), lines.join('\n') + '\n')
   const summarize = rows => ({
     suites: rows.length,
     passedSuites: rows.filter(r => r.status === 'passed').length,
     skippedSuites: rows.filter(r => r.status === 'skipped').length,
     ...cases(rows),
   })
+  const development = JSON.parse(readFileSync('.bench/upstream-dev/web/summary.json'))
+  if (development.revision !== revision || development.results.length !== web.length ||
+    !web.every(file => development.results.some(row => row.file === file)))
+    throw Error('Run the complete pinned development web audit before writing the site summary.')
   const summary = {
     tag,
     revision,
     web: summarize(browser),
     streaming: summarize(streaming),
+    development: summarize(development.results),
     recovery: summarize(recovery),
     client: summarize(client),
   }
+  writeFileSync(new URL('./RESULTS.md', import.meta.url), lines.join('\n') + '\n')
   writeFileSync(new URL('./summary.json', import.meta.url), JSON.stringify(summary, null, 2) + '\n')
 } else console.log(lines.join('\n'))

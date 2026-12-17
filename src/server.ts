@@ -1,3 +1,7 @@
+import { builtinName } from './builtins.js'
+import { checkStylesheet } from './resource-warnings.js'
+import { development, warnIterator, validateServerChildren, withStack } from './development.js'
+import { validateKeys } from './jsx-runtime.js'
 import { ServerActions } from './server-actions.js'
 import { BrowserOnlyError, browserError, browserType, readPromise } from './resources.js'
 import { Activity } from './visibility.js'
@@ -6,6 +10,7 @@ import {
   Scope,
   current,
   renderFunction,
+  resolveType,
   withOwner,
   withParent,
   enter,
@@ -15,14 +20,14 @@ import {
 } from './lifecycle.js'
 import { Fragment, unpack } from './elements.js'
 import { renderClass, Suspense } from './components.js'
-import { voidTags } from './props.js'
+import { validateContent, voidTags } from './props.js'
 import { version } from './react.js'
 import { branch, descendant } from './tree-id.js'
 import { hoist, type Resource } from './head.js'
 import { Head } from './server-head.js'
 import { escape, read, openTag, contentFor, bootstrap, type DocumentOptions } from './server-html.js'
 import { ViewTransition } from './transitions.js'
-import { completion, install, segmentHTML, Output, type Writer, type Styles } from './server-stream.js'
+import { completion, install, segmentHTML, Output, type Writer, type Styles, type ErrorDetails } from './server-stream.js'
 import type { Child, Props } from './jsx-runtime.js'
 
 export { version }
@@ -44,6 +49,7 @@ export type Postponed = {
 }
 type Mode = 'string' | 'static' | 'prerender' | 'stream' | 'resume'
 type Context = {
+  generator?: boolean
   path: string
   parent: string
   continuations?: number
@@ -95,6 +101,7 @@ class Block {
   failed = false
   reason?: unknown
   digest?: string
+  declare details?: ErrorDetails
   ready(): boolean {
     if (this.failed) return true
     if (this.pending.size) return false
@@ -145,7 +152,8 @@ class Render {
   constructor(
     readonly mode: Mode,
     readonly options: Options,
-    readonly resumeState?: Postponed
+    readonly resumeState?: Postponed,
+    readonly browser = false
   ) {
     this.postponed.identifierPrefix = options.identifierPrefix
     this.forms = new ServerActions(options)
@@ -154,7 +162,6 @@ class Render {
     this.owner = {
       identifierPrefix: options.identifierPrefix,
       server: true,
-      cache: new Map(),
       resource: asset => this.head.request(asset),
     }
   }
@@ -182,7 +189,18 @@ class Render {
       error = failure
     }
     block.reason = error
+    if (development && !root) {
+      const suspended = isThenable(error)
+      const prefix = 'Switched to client rendering because the server rendering ' +
+        (this.aborting || suspended ? 'aborted due to' : 'errored') + ':\n\n'
+      const message = suspended
+        ? 'The server used "renderToString" which does not support Suspense. If you intended for this Suspense boundary to render the fallback content on the server consider throwing an Error somewhere within the Suspense boundary. If you intended to have the server wait for the suspended component please switch to "' + (this.browser ? 'renderToReadableStream' : 'renderToPipeableStream') + '" which supports Suspense on the server'
+        : error instanceof Error ? error.message : String(error)
+      block.details = [prefix + message, prefix + (error instanceof Error && error.stack || message), stack]
+    }
     if (!isThenable(error)) {
+      if (development && !this.sync && !this.options.onError && this.aborting)
+        console.error(error)
       const digest = this.options.onError?.(error, info)
       if (typeof digest === 'string' && digest) block.digest = digest
     }
@@ -231,6 +249,11 @@ class Render {
         return v === '' ? '' : { text: escape(v) }
       if (iteratorFor(v)) {
         const list = Array.isArray(v) ? v : asArray(v)
+        if (development) {
+          if (!ctx.generator && typeof v.next === 'function')
+            warnIterator(ctx.parent || current?.name || 'Root', ctx.parent ? current?.name : undefined)
+          validateKeys(list, ctx.parent)
+        }
         return list.map((child, i) =>
           this.visit(child, block, { ...ctx, path: branch(ctx.path, list.length, i) })
         )
@@ -239,7 +262,8 @@ class Render {
         throw Error(
           'Portals are not currently supported by the server renderer. Render them conditionally so that they only appear on the client render.'
         )
-      const { type, props } = v
+      const { props } = v
+      const type = resolveType(v.type)
       if (type === Fragment) return this.visit(props.children, block, ctx)
       if (typeof type === 'function') {
         if (type === ViewTransition) {
@@ -294,31 +318,51 @@ class Render {
               block.failed = true
               block.reason = boundary.fallback.reason
               block.digest = boundary.fallback.digest
+              if (development) block.details = boundary.fallback.details
               block.pending.clear()
             }
           }
           return boundary
         }
         const s = (scope ??= new Scope())
-        s.name = type.displayName || type.name
-        stack = frame(s.name ?? '', ctx.stack)
+        if (development) s.debugOwner = v._owner
+        s.name = typeof v.type === 'symbol' ? builtinName(v.type) : type.displayName || type.name
+        stack = frame(development && type[lazyType] ? 'Lazy' : s.name ?? '', ctx.stack)
         s.path = ctx.path
         enter(s)
+        s.promiseIndex = 0
         try {
           const output = type.prototype?.isReactComponent
             ? renderClass(type, props)
             : renderFunction(type, props, s)
           if (this.aborting && !ctx.fallback) throw this.abortReason
-          return this.visit(output, block, { ...ctx, stack, path: descendant(ctx.path, !!s.idCount) })
+          const parentStack = development && type[lazyType] ? ctx.stack : stack
+          return this.visit(output, block, { ...ctx, generator: development && type.constructor?.name === 'GeneratorFunction', stack: parentStack, path: descendant(ctx.path, !!s.idCount) })
         } finally {
           finish(s)
         }
       }
       if (typeof type !== 'string') throw invalidChild(v)
       stack = frame(type, ctx.stack)
+      if (development && !ctx.foreign) {
+        if (type === 'style' || type === 'link') checkStylesheet(type, props)
+        if (/[A-Z]/.test(type) && !type.includes('-')) {
+          let path = ''
+          for (let source = v._owner?.debugOwner; source; source = source.debugOwner)
+            if (source.name) path += '\n    at ' + source.name
+          withStack(path, () => console.error('<' + type + ' /> is using incorrect casing. Use PascalCase for React components, or lowercase for HTML elements.\n    at ' + type + (v._owner?.name ? '\n    at ' + v._owner.name : '')))
+        }
+        if (type === 'title' || type === 'script') {
+          const owner = current?.name ? '\n    at ' + current.name : null
+          withStack(owner, () => validateServerChildren(type, props.children))
+        }
+      }
       if (!ctx.foreign && !ctx.noscript) {
         const asset = hoist(type, props)
         if (asset) {
+          // Hoisted stylesheets are serialized later with rewritten props.
+          // Validate while the original element still has its creator.
+          if (development && type === 'link' && asset.props !== props) validateContent(type, props)
           if (asset.key?.startsWith('style:')) {
             this.head.discover(asset)
             block.resources.push(asset)
@@ -381,7 +425,23 @@ class Render {
       return work()
     } catch (error) {
       if (!isThenable(error) || this.sync || this.aborting) {
-        this.fail(block, this.aborting && !ctx.fallback ? this.abortReason : error, stack)
+        const interrupted = development && this.aborting && scope && isThenable(error)
+        const creation = interrupted && input?._debugStack?.stack?.split('\n').find(
+          (line: string) => line.trimStart().startsWith('at ' + scope?.debugOwner?.name + ' ('))
+        if (creation) stack = stack.replace(' (server)', creation.slice(creation.indexOf(' (')))
+        const report = () => this.fail(block, this.aborting && !ctx.fallback ? this.abortReason : error, stack)
+        if (development && scope) {
+          let path = ''
+          if (interrupted && this.abortReason instanceof Error) {
+            const caller = this.abortReason.stack?.split('\n').find(
+              line => line.trimStart().startsWith('at ' + scope?.name + ' ('))
+            if (caller) path = '\n' + caller
+          }
+          for (let source = scope.debugOwner; source; source = source.debugOwner)
+            if (source.name) path += creation && source === scope.debugOwner
+              ? '\n' + creation : '\n    at ' + source.name + ' (<anonymous>)'
+          withStack(path, report)
+        } else report()
         return ''
       }
       const parent = current
@@ -510,7 +570,11 @@ class Render {
       const { primary, fallback } = part
       if (!primary.postponed && primary.failed) {
         const value = this.print(fallback, fallback.content, styles, false)
-        const attr = primary.digest === undefined ? '' : ' data-dgst="' + escape(primary.digest) + '"'
+        let attr = primary.digest === undefined ? '' : ' data-dgst="' + escape(primary.digest) + '"'
+        if (development && primary.details) {
+          const [message, trace, stack] = primary.details
+          attr += ' data-msg="' + escape(message) + '" data-stck="' + escape(trace) + '" data-cstck="' + escape(stack) + '"'
+        }
         return this.mode === 'static'
           ? value
           : '<!--$!--><template' + attr + '></template>' + value + '<!--/$-->'
@@ -732,7 +796,7 @@ class Render {
         boundary.context.foreign || boundary.context.parent,
         body,
         block.failed ? block.digest : null,
-        styles
+        styles, false, development ? block.details : undefined
       )
       this.output.write(this.head.flush() + this.hidden + patch)
       this.hidden = ''
@@ -748,7 +812,6 @@ class Render {
   private close() {
     this.finished = true
     if (this.sync || this.aborting || this.shell.failed) this.detach()
-    this.owner.controller?.abort()
   }
   detach() {
     this.lifetime?.abort()
@@ -877,8 +940,8 @@ class Render {
   }
 }
 
-export function renderToString(node: Child, options: Options = {}) {
-  return new Render('string', options).start(node)!
+export function renderToString(node: Child, options: Options = {}, browser = false) {
+  return new Render('string', options, undefined, browser).start(node)!
 }
 export function renderToStaticMarkup(node: Child, options: Options = {}) {
   return new Render('static', options).start(node)!

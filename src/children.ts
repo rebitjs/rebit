@@ -1,3 +1,4 @@
+import { development } from './development.js'
 import { elementSymbol } from './jsx-runtime.js'
 
 export const lazyType = Symbol('rebit.lazy')
@@ -19,11 +20,24 @@ export function invalidChild(value: any, stringify = false) {
   }
   if (value.$$typeof === elementSymbol) {
     const type = value.type
+    let description: string = type === null ? 'null' : typeof type
+    let advice = ''
+    if (development) {
+      if (type === undefined || (type && typeof type === 'object' && !Object.keys(type).length))
+        advice = " You likely forgot to export your component from the file it's defined in, or you might have mixed up default and named imports."
+      else if (type?.$$typeof === elementSymbol) {
+        const inner = type.type
+        const name = typeof inner === 'string' ? inner : inner?.$$typeof === Symbol.for('react.consumer')
+          ? (inner._context?.displayName || 'Context') + '.Consumer' : inner?.displayName || inner?.name || 'Unknown'
+        description = '<' + name + ' />'
+        advice = ' Did you accidentally export a JSX literal instead of a component?'
+      }
+      if (value._owner?.name) advice += '\n\nCheck the render method of `' + value._owner.name + '`.'
+    }
     return Error(
       'Element type is invalid: expected a string (for built-in components) ' +
         'or a class/function (for composite components) but got: ' +
-        (type === null ? 'null' : typeof type) +
-        '.'
+        description + '.' + advice
     )
   }
   let description = stringify ? String(value) : Object.prototype.toString.call(value)

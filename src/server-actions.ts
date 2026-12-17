@@ -1,3 +1,5 @@
+import { development } from './development.js'
+import { current } from './lifecycle.js'
 import { printTag, scriptNonce, type DocumentOptions } from './server-html.js'
 import type { Props } from './jsx-runtime.js'
 
@@ -26,10 +28,27 @@ export class ServerActions {
   encode(type: string, props: Props) {
     const form = type === 'form'
     const action = form ? props.action : props.formAction
+    if (development) {
+      const stack = '\n    at ' + type + (current?.name ? '\n    at ' + current.name : '')
+      if (form && (props.encType != null || props.method != null))
+        console.error('Cannot specify a encType or method for a form that specifies a function as the action. React provides those automatically. They will get overridden.' + stack)
+      if (!form && props.formTarget != null)
+        console.error('Cannot specify a formTarget for a button that specifies a function as a formAction. The function will always be executed in the same window.' + stack)
+    }
     let fields = ''
     const attrs = { ...props }
     const custom = action.$$FORM_ACTION?.((this.options.identifierPrefix ?? '') + this.serial++ + '_')
     if (!custom) {
+      if (form) {
+        delete attrs.encType
+        delete attrs.method
+        delete attrs.target
+      } else {
+        delete attrs.formEncType
+        delete attrs.formMethod
+        delete attrs.formTarget
+        delete attrs.name
+      }
       this.replay = true
       attrs['data-rebit-action'] = ''
     } else {

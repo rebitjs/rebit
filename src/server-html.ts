@@ -2,7 +2,7 @@ import { isSignal } from './runtime.js'
 import {
   attributeName,
   attributeValue,
-  styleValue,
+  style,
   validateContent,
   validateStyle,
   voidTags,
@@ -18,18 +18,6 @@ const escaped: Record<string, string> = {
 }
 export const escape = (v: unknown) => String(v).replace(/[&<>"']/g, c => escaped[c])
 export const read = (v: any) => (isSignal(v) ? v.value : v)
-function style(props: Props) {
-  const values: string[] = []
-  for (const [key, v] of Object.entries(props)) {
-    const value = styleValue(key, v)
-    if (!value) continue
-    const name = key.startsWith('--')
-      ? key
-      : key.replace(/[A-Z]/g, c => '-' + c.toLowerCase()).replace(/^ms-/, '-ms-')
-    values.push(name + ':' + value)
-  }
-  return values.join(';')
-}
 // A custom element may define ordinary attributes starting with "on".
 // Reserve browser event attributes when serializing to an HTML parser.
 const eventAttributes = new Set(

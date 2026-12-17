@@ -12,6 +12,23 @@ priv struct Instance {
 }
 
 ///|
+/// The host owns the commit queue. An interrupted update must also restore
+/// the diff baseline or an equal urgent value would skip the deferred write.
+let scheduled : Ref[Bool] = Ref(false)
+
+///|
+#export_name("setScheduled")
+pub fn set_scheduled(value : Bool) -> Unit {
+  scheduled.val = value
+}
+
+///|
+fn Instance::remember(self : Instance, previous : Value) -> Unit {
+  let saved = Ref(previous)
+  on_interrupt(fn() { self.vnode = saved.val })
+}
+
+///|
 fn Instance::new(
   vnode : Value,
   kind : Int32,
@@ -104,6 +121,15 @@ fn Instance::move_to(self : Instance, parent : Value, before : Value) -> Unit {
 }
 
 ///|
+fn Instance::retire(self : Instance, remove : Bool) -> Unit {
+  if scheduled.val {
+    stage_mutation(fn() { self.dispose(remove) })
+  } else {
+    self.dispose(remove)
+  }
+}
+
+///|
 fn Instance::dispose(self : Instance, remove : Bool) -> Unit {
   if self.kind == LEAVES {
     release_leaves(self.dom, self.vnode, remove)
@@ -148,6 +174,28 @@ fn Instance::unbind(self : Instance, slot : String) -> Unit {
 
 ///|
 fn Instance::bind(
+  self : Instance,
+  slot : String,
+  target : Value,
+  name : String,
+  v : Value,
+  old : Value,
+) -> Unit {
+  // Keep the committed watch alive until a replacement is committed.
+  if scheduled.val {
+    // Either side may be JS null. Store both in a non-null closure payload.
+    let values = Ref((v, old))
+    stage_mutation(fn() {
+      let (next, previous) = values.val
+      self.bind_now(slot, target, name, next, previous)
+    })
+  } else {
+    self.bind_now(slot, target, name, v, old)
+  }
+}
+
+///|
+fn Instance::bind_now(
   self : Instance,
   slot : String,
   target : Value,
@@ -218,12 +266,23 @@ fn Instance::connect(
   index : Int32,
 ) -> Unit {
   let pos = self.children.search_by(fn(child) { child.key == slot })
+  if scheduled.val {
+    let previous = self.children.copy()
+    on_interrupt(fn() { self.children = previous })
+  }
   if index >= 0 && pos is Some(i) {
     // The compiler guarantees the same component, key and list length.
+    if scheduled.val {
+      self.children[i].remember(self.children[i].vnode)
+    }
     self.children[i].vnode = undef()
     self.children[i].children[index].update(parent, next)
   } else if tree {
-    self.unbind(slot)
+    if scheduled.val {
+      stage_mutation(fn() { self.unbind(slot) })
+    } else {
+      self.unbind(slot)
+    }
     let region = match pos {
       Some(i) => self.children[i]
       None => {
@@ -247,7 +306,7 @@ fn Instance::connect(
       let region = self.children.remove(i)
       self.children.shrink_to_fit()
       for child in region.children {
-        child.dispose(true)
+        child.retire(true)
       }
     }
     self.bind(slot, target, name, next, old)
@@ -310,6 +369,9 @@ fn Instance::mount_component(
         }
       2 => ()
       1 if single => {
+        if scheduled.val {
+          old[0].remember(prev)
+        }
         old[0].vnode = result
         patch_template(old[0].dom, result, prev, old[0].connector())
       }
@@ -381,6 +443,9 @@ fn Instance::update_component(
   if status == 2 {
     return
   }
+  if scheduled.val {
+    self.remember(self.vnode)
+  }
   self.vnode = v
   // A compiler-proven scalar leaf owns no hooks or tracked reads.
   // Keep the normal component scope for all other transitions.
@@ -404,6 +469,9 @@ fn Instance::update(self : Instance, parent : Value, v : Value) -> Unit {
   }
   if same(prev, v) {
     return
+  }
+  if scheduled.val {
+    self.remember(prev)
   }
   self.vnode = v
   match self.kind {
@@ -502,6 +570,24 @@ fn Instance::patch_list(
   self.vnode = if cached { snapshot } else { undef() }
   let old = self.children
   let packed = old.length() == 1 && old[0].kind == LEAVES
+  if scheduled.val {
+    // Packed lists can splice and swap DOM nodes directly. Expand only
+    // the speculative list so the normal commit queue controls every move.
+    on_interrupt(fn() {
+      self.vnode = prev
+      self.children = old
+    })
+    let pending = if packed {
+      let expanded : Array[Instance] = Array(capacity=count(prev))
+      expand_leaves(old[0].dom, prev, template_registrar(expanded))
+      expanded
+    } else {
+      old
+    }
+    let next = if cached { snapshot } else { values }
+    self.children = reconcile(parent, pending, next, end, owned=true)
+    return
+  }
   if !packed && !cached {
     self.children = reconcile(parent, old, values, end, owned=true)
     return
@@ -555,7 +641,7 @@ fn Instance::patch_list(
         item(roots, size - 1),
         end,
       )
-      old[0].dispose(!cleared)
+      old[0].retire(!cleared)
       self.children = []
       if n > 0 {
         self.mount_leaves(parent, snapshot, undef(), n, end)
@@ -595,7 +681,7 @@ fn replace_tail(
     old.length() > 1 &&
     clear_list(parent, old[0].first(), old[old.length() - 1].last(), end)
   for j in start..<old.length() {
-    old[j].dispose(!cleared)
+    old[j].retire(!cleared)
   }
   let shrinking = n < old.length()
   old.truncate(start)
@@ -617,6 +703,18 @@ fn reconcile(
   owned~ : Bool = false,
   matched~ : Int32 = 0,
 ) -> Array[Instance] {
+  // Most synchronous updates mutate their list in place. During scheduled
+  // work, restore its identity and order as well as each retained vnode if
+  // a higher priority update cancels this render.
+  if scheduled.val {
+    let saved = old.copy()
+    on_interrupt(fn() {
+      old.clear()
+      for node in saved {
+        old.push(node)
+      }
+    })
+  }
   let n = count(values)
   let mut i = matched
   while i < n && i < old.length() {
@@ -635,7 +733,7 @@ fn reconcile(
       // Empty slots own a virtual position, including inside the shared
       // document body. Replace them before detaching the old anchor.
       old[i] = mount(parent, v, next_kind, "", node.dom)
-      node.dispose(true)
+      node.retire(true)
       i += 1
       continue
     }
@@ -708,7 +806,7 @@ fn reconcile(
   }
   for j in i..<old.length() {
     if !used[j - i] {
-      old[j].dispose(true)
+      old[j].retire(true)
     }
   }
   let stable = @order.stable_indices(positions)
@@ -740,7 +838,7 @@ fn reconcile(
     }
     suffix.push(old[index])
   }
-  if i == 0 {
+  if i == 0 && !scheduled.val {
     return suffix
   }
   let shrinking = n < old.length()
@@ -765,7 +863,7 @@ fn mount_tail(
   end : Value,
 ) -> Unit {
   let start = nodes.length()
-  if n - start >= 4 {
+  if n - start >= 4 && !scheduled.val {
     let mut next = item(values, start)
     if kind(next) == TEMPLATE {
       if start == 0 {
@@ -875,7 +973,7 @@ fn trim_deletion(
 fn delete_range(old : Array[Instance], start : Int32, gap : Int32) -> Unit {
   let n = old.length() - gap
   for j in start..<(start + gap) {
-    old[j].dispose(true)
+    old[j].retire(true)
   }
   for j in start..<n {
     old[j] = old[j + gap]

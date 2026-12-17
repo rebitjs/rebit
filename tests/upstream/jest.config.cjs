@@ -13,11 +13,12 @@ module.exports = {
   transform: { '/react-upstream/.*\\.(js|ts|coffee)$': resolve(__dirname, 'transform.cjs') },
   moduleFileExtensions: ['js', 'cjs', 'mjs', 'json', 'node', 'coffee', 'ts'],
   moduleNameMapper: {
+    '^web-streams-polyfill/ponyfill/es6$': require.resolve('web-streams-polyfill'),
     '^dom-event-testing-library$': '<rootDir>/packages/dom-event-testing-library/index.js',
-    '^react/package.json$': resolve(__dirname, '../../package.json'),
+    '^react/package.json$': '<rootDir>/packages/react/package.json',
     '^internal-test-utils/(.*)$': '<rootDir>/packages/internal-test-utils/$1.js',
-    '^react(-dom)?(/.*)?$': '<rootDir>/node_modules/rebit-bridge/react$1$2.cjs',
+    '^react(-dom)?(/.*)?$': `<rootDir>/node_modules/rebit-bridge${process.env.REBIT_DEV ? '-dev' : ''}${process.env.REBIT_FOCUSED ? '-focused' : ''}/react$1$2.cjs`,
   },
-  globals: { __DEV__: false, __EXPERIMENTAL__: false, __PROFILE__: false, __WWW__: false },
+  globals: { __DEV__: !!process.env.REBIT_DEV, __EXPERIMENTAL__: false, __PROFILE__: false, __WWW__: false },
   snapshotFormat: { escapeString: false, printBasicPrototype: false },
 }

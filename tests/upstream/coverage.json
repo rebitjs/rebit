@@ -1,0 +1,18 @@
+{
+  "revision": "61aa00df822d0eb76d0362eb8b6fdd3527693efe",
+  "production": {
+    "asserted": 3575,
+    "unasserted": 370,
+    "failed": 0,
+    "skipped": 470,
+    "fingerprint": "7976033a43a3d87751282c3172363011e1c68fa7270a1021e731ab54f2d2d8c6"
+  },
+  "excluded": "e9f4128f985d9addeb37e818710088c1019e20d6df19afbd23ed3ea67a08ff2a",
+  "development": {
+    "asserted": 3659,
+    "unasserted": 365,
+    "failed": 0,
+    "skipped": 401,
+    "fingerprint": "a08fe0100beab191dd532ad22f654a57617161d6d40e4f6941138bc1b7986184"
+  }
+}

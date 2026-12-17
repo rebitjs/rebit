@@ -1,3 +1,5 @@
+import { current } from './lifecycle.js'
+import { development } from './development.js'
 import { hint, imageHint, inheritHint, type Resource } from './head.js'
 import { printTag, type DocumentOptions } from './server-html.js'
 import type { Props } from './jsx-runtime.js'
@@ -20,13 +22,15 @@ export class Head {
   }
   discover(resource: Resource) {
     const key = resource.key!
-    if (
-      resource.tag === 'style' &&
-      resource.props.nonce != null &&
-      typeof this.options.nonce === 'object' &&
-      this.options.nonce.style !== resource.props.nonce
-    )
-      return
+    if (resource.tag === 'style' && resource.props.nonce != null) {
+      const expected = typeof this.options.nonce === 'object' ? this.options.nonce.style : undefined
+      if (development && expected !== resource.props.nonce)
+        console.error('React encountered a style tag with `precedence` "' + resource.props['data-precedence'] +
+          '" and `nonce` "' + resource.props.nonce + '". When React manages style rules using `precedence` it will only include ' +
+          (expected == null ? 'a nonce attributes if you also provide the same style nonce value as a render option.'
+            : 'rules if the nonce matches the style nonce "' + expected + '" that was included with this render.') + '\n    at style')
+      if (typeof this.options.nonce === 'object' && expected !== resource.props.nonce) return
+    }
     if (!this.late || resource.tag === 'style') return this.add(resource)
     if (this.entries.has(key) || this.links.has(key)) return
     const preload = this.entries.get('preload:' + key)
@@ -88,6 +92,9 @@ export class Head {
     }
     if (key.startsWith('preload:') && this.entries.has(key.slice(8))) return
     const preload = this.entries.get('preload:' + key)
+    if (development && preload && tag === 'style')
+      console.error('React encountered a hoistable style tag for the same href as a preload: "' + p['data-href'] +
+        '". When using a style tag to inline styles you should not also preload it as a stylsheet.\n    at style' + (current?.name ? '\n    at ' + current.name : ''))
     if (preload && tag !== 'style') {
       resource = inheritHint(resource, preload.props)
       this.entries.delete('preload:' + key)

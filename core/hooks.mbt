@@ -61,17 +61,30 @@ pub fn use_state(initial : Value) -> Value {
       if c.render.stopped {
         return
       }
-      if !is_fn(update) && slot.pending.is_empty() && same(slot.value, update) {
+      let during_render = active.component is Some(rendering) &&
+        rendering.render.id == c.render.id
+      let next = if !during_render && slot.pending.is_empty() &&
+        !c.render.dirty && scheduler.current is None && is_fn(update) {
+        eager_state(update, slot.value)
+      } else {
+        update
+      }
+      if !during_render && slot.pending.is_empty() && same(slot.value, next) {
         return
       }
-      slot.pending.push(update)
-      if active.component is Some(rendering) &&
-        rendering.render.id == c.render.id {
+      slot.pending.push(next)
+      if during_render {
         request_restart(c.scope)
       } else {
         c.render.invalidate(ordered=true)
       }
     })
+  }
+  if scheduled.val && !slot.pending.is_empty() {
+    // JS owns the deferred update queue. Restore the committed base before
+    // an urgent functional update runs, including a null initial state.
+    let previous = Ref(slot.value)
+    on_interrupt(fn() { slot.value = previous.val })
   }
   for next in slot.pending {
     slot.value = if is_fn(next) { call1(next, slot.value) } else { next }

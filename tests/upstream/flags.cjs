@@ -1,8 +1,8 @@
 const { readFileSync } = require('node:fs')
 const { resolve } = require('node:path')
-// Stable OSS, production build. Read the actual feature constants from the pinned release.
+// Stable OSS. Read the actual feature constants from the pinned release.
 const flags = {
-  __DEV__: false,
+  __DEV__: !!process.env.REBIT_DEV,
   experimental: false,
   stable: true,
   variant: false,
@@ -12,7 +12,7 @@ const flags = {
   modern: false,
   classic: false,
   source: false,
-  build: 'production',
+  build: process.env.REBIT_DEV ? 'development' : 'production',
   channel: 'stable',
   TODO: false,
   FIXME: false,

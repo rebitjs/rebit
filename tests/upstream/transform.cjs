@@ -35,7 +35,7 @@ module.exports = {
         retainLines: true,
         plugins: [
           require('@babel/plugin-transform-flow-strip-types'),
-          [require('@babel/plugin-transform-react-jsx'), { runtime: 'automatic' }],
+          [require(flags.__DEV__ ? '@babel/plugin-transform-react-jsx-development' : '@babel/plugin-transform-react-jsx'), { runtime: 'automatic' }],
           require('../../.bench/react-upstream/scripts/babel/transform-lazy-jsx-import.js'),
         ],
       }).code
@@ -43,9 +43,10 @@ module.exports = {
     return transformSync(source, {
       loader: filename.endsWith('.ts') ? 'ts' : 'tsx',
       jsx: 'automatic',
+      jsxDev: flags.__DEV__,
       format: 'cjs',
       sourcefile: filename,
-      define: { __DEV__: 'false', __EXPERIMENTAL__: 'false', __PROFILE__: 'false', __VARIANT__: 'false' },
+      define: { __DEV__: String(flags.__DEV__), __EXPERIMENTAL__: 'false', __PROFILE__: 'false', __VARIANT__: 'false' },
       sourcemap: 'inline',
     })
   },

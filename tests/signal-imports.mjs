@@ -16,6 +16,29 @@ const examples = [...html.matchAll(/<pre><code>([\s\S]*?)<\/code><\/pre>/g)]
   .slice(0,2).map(([,s]) => s.replace(/<[^>]+>/g,'').replaceAll('&lt;','<').replaceAll('&gt;','>'))
 assert.match(examples[1], /import { useSignal } from 'react'/)
 const files = [...examples, `
+import * as React from 'react'
+import { createRoot } from 'react-dom/client'
+import { renderToString } from 'react-dom/server'
+declare module 'react' {
+  namespace JSX {
+    interface IntrinsicElements { 'price-tag': React.Attributes & { amount: number } }
+  }
+}
+function List<T>({ items, render }: { items: T[]; render: (item: T) => React.ReactNode }) {
+  return <>{items.map(render)}</>
+}
+type BoxProps<T extends React.ElementType> = { as: T } & React.ComponentPropsWithRef<T>
+declare function Box<T extends React.ElementType>(props: BoxProps<T>): React.JSX.Element
+const ref = React.createRef<HTMLAnchorElement>()
+const link = <Box as="a" href="/" ref={ref} />
+// @ts-expect-error button doesn't accept href
+const invalid = <Box<'button'> as="button" href="/" />
+const button = <button onClick={event => event.currentTarget.disabled = true} />
+const list = <List items={[1, 2]} render={amount => <price-tag amount={amount} key={amount} />} />
+async function AsyncPage() { return <>{link}{list}</> }
+const html: string = renderToString(<AsyncPage />)
+createRoot(document.body).render(button)
+`, `
 import { useComputed, useSignal } from 'react'
 import { useComputed as directComputed, useSignal as directSignal } from 'rebitjs/signals'
 const count = directSignal(0)
@@ -48,7 +71,7 @@ async function bundle(contents, baseline = false) {
       }))
     }}] : []})
   const inputs = Object.values(result.metafile.outputs)[0].inputs
-  return {bytes:result.outputFiles[0].contents.length,hooks:inputs['dist/signal-hooks.js']?.bytesInOutput ?? 0, signals:inputs['dist/signals.js']?.bytesInOutput ?? 0}
+  return {code:result.outputFiles[0].text,bytes:result.outputFiles[0].contents.length,hooks:inputs['dist/signal-hooks.js']?.bytesInOutput ?? 0, signals:inputs['dist/signals.js']?.bytesInOutput ?? 0}
 }
 const entry = "export { useState } from 'react'"
 const base = await bundle(entry,true)
@@ -58,8 +81,10 @@ assert.equal(unused.bytes,base.bytes)
 for (const source of ['react','rebitjs/signals']) {
   const dropped = await bundle("import { useSignal, useComputed } from '"+source+"'; "+entry)
   assert.equal(dropped.hooks + dropped.signals,0)
-  // Import order can change minified identifier lengths.
-  assert.ok(dropped.bytes <= base.bytes)
+  // Keep the module traversal order identical so that identifier mangling
+  // cannot obscure a difference. Require identical code, including its size.
+  const ordered = await bundle("import '"+source+"'; "+entry)
+  assert.ok(dropped.code === ordered.code, source + ' unused hooks changed the bundle')
   const used = await bundle("export { useSignal, useComputed } from '"+source+"'")
   assert.ok(used.hooks > 0)
 }

@@ -30,3 +30,5 @@ async function toNode({ prelude, postponed }: Awaited<ReturnType<typeof prerende
   const { Readable } = await import(/* @vite-ignore */ moduleName)
   return { prelude: Readable.fromWeb(prelude), postponed }
 }
+
+export default { version, prerender, prerenderToNodeStream, resumeAndPrerender, resumeAndPrerenderToNodeStream }

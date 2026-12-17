@@ -1,3 +1,4 @@
+import { development } from './development.js'
 import { currentPortal } from './events.js'
 import { current, enqueue } from './lifecycle.js'
 import { hidden, observe } from './visibility.js'
@@ -9,10 +10,11 @@ import type { Props } from './jsx-runtime.js'
 type Target = Element | ShadowRoot
 const managed = new WeakMap<
   Node,
-  { parent: Target; nested: boolean; stylesheet?: boolean; stop?: () => void }
+  { parent: Target; nested: boolean; stylesheet?: boolean; link?: string; stop?: () => void }
 >()
 const initialHeads = new WeakSet<Element>()
 const singleton = new WeakSet<Node>()
+const liveSingletons = new WeakMap<Node, WeakMap<Props, typeof current>>()
 const singletonProps = new WeakMap<Node, Props>()
 const owned = new WeakSet<Node>()
 const persistent = new WeakSet<Node>()
@@ -136,6 +138,22 @@ export function specialElement(doc: Document, parent: Node, tag: string, props: 
   const match =
     tag === 'html' ? doc.documentElement : tag === 'head' ? doc.head : tag === 'body' ? doc.body : null
   if (match) {
+    if (development && singletonProps.has(match) && !hydrating) {
+      const prior = singletonProps.get(match)!
+      enqueue('layout', () => {
+        const live = liveSingletons.get(match)
+        if (singletonProps.get(match) !== props || !live?.has(prior) || hidden(live.get(prior)?.visibility)) return
+        // Suspense temporarily shares document singletons between its
+        // primary tree and its fallback. Only one branch is visible.
+        const previous = live.get(prior)
+        const next = live.get(props)
+        if ((previous !== next && previous?.parent &&
+            previous.parent === next?.parent && (previous.suspend || next.suspend))) return
+        console.error('You are mounting a new ' + tag + ' component when a previous one has not first unmounted. It is an error to render more than one ' +
+          tag + ' component at a time and attributes and children of these components will likely fail in unpredictable ways. Please only render a single instance of <' +
+          tag + '> and if you need to mount a new one, ensure any previous ones have unmounted first.\n    at ' + tag)
+      })
+    }
     if (tag === 'head' && !singleton.has(match) && (!hydrating || props.children != null)) {
       initialHeads.add(match)
       queueMicrotask(() => initialHeads.delete(match))
@@ -160,6 +178,11 @@ export function specialElement(doc: Document, parent: Node, tag: string, props: 
 }
 export function updateHead(node: HTMLElement, props: Props) {
   if (singleton.has(node)) {
+    if (development) {
+      let live = liveSingletons.get(node)
+      if (!live) liveSingletons.set(node, live = new WeakMap())
+      live.set(props, current)
+    }
     singletonProps.set(node, props)
     return
   }
@@ -169,15 +192,19 @@ export function updateHead(node: HTMLElement, props: Props) {
   const asset = hoist(node.localName, props)
   if (node.localName === 'link') {
     const stylesheet = !!asset?.key?.startsWith('style:')
+    const link = development ? '<link rel="' + props.rel + '" href="' + props.href + '"' +
+      (stylesheet ? ' precedence="' + props.precedence + '"' : Object.keys(props).length > 2 ? ' ...' : '') + ' />' : undefined
     if (record.stylesheet !== undefined && record.stylesheet !== stylesheet) {
       const problem = stylesheet
         ? 'Expected <link> not to update to be updated to a stylesheet with precedence.'
         : 'Expected stylesheet with precedence to not be updated to a different kind of <link>.'
       throw Error(
         problem +
-          ' Check the `rel`, `href`, and `precedence` props of this component. Alternatively, check whether two different <link> components render in the same slot or share the same key.'
+          ' Check the `rel`, `href`, and `precedence` props of this component. Alternatively, check whether two different <link> components render in the same slot or share the same key.' +
+          (development ? '\n\n  - ' + record.link + '\n  + ' + link : '')
       )
     }
+    if (development) record.link = link
     record.stylesheet = stylesheet
   }
   if (!asset) return
@@ -237,6 +264,7 @@ export function updateHead(node: HTMLElement, props: Props) {
 export function releaseHead(node: HTMLElement, previous: Props) {
   // A new document branch may have taken ownership before the old
   // branch is released. Only the current owner can clear its attributes.
+  if (development && singleton.has(node)) liveSingletons.get(node)?.delete(previous)
   if (singleton.has(node) && singletonProps.get(node) !== previous) return false
   const record = managed.get(node)
   if (record) {

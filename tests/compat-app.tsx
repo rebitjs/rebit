@@ -313,6 +313,62 @@ Object.assign(window, {
       boundary.unmount()
       return [...result, container.innerHTML]
     },
+    browserDOM() {
+      const log: string[] = []
+      const h = React.createElement
+      const record = (e: React.CompositionEvent<HTMLInputElement>) => log.push(e.type + ':' + e.data)
+      const input = (value: string) => <form>
+        <input id="edit" value={value} onChange={() => {}} onCompositionStart={record}
+          onCompositionUpdate={record} onCompositionEnd={record} />
+        <input id="free" defaultValue="seed" />
+        <input id="r1" name="radio" type="radio" defaultChecked />
+        <input id="r2" name="radio" type="radio" />
+      </form>
+      render(input('Athens'))
+      const edit = box.querySelector<HTMLInputElement>('#edit')!
+      edit.focus()
+      edit.setSelectionRange(1, 4)
+      for (const [type, data] of [['compositionstart', ''], ['compositionupdate', 'Ω'], ['compositionend', 'Ω']])
+        edit.dispatchEvent(new CompositionEvent(type, { bubbles: true, data }))
+      render(input('Athens'))
+      const selection = [edit === document.activeElement, edit.selectionStart, edit.selectionEnd]
+      const free = box.querySelector<HTMLInputElement>('#free')!
+      free.value = 'changed'
+      const radios = Array.from(box.querySelectorAll<HTMLInputElement>('[type=radio]'))
+      radios[1].click()
+      const before = radios.map(field => field.checked)
+      box.querySelector('form')!.reset()
+      const after = [free.value, ...radios.map(field => field.checked)]
+
+      class Custom extends HTMLElement { detail: unknown }
+      customElements.define('rebit-probe', Custom)
+      const detail = { count: 42 }
+      render(<>
+        {h('rebit-probe', { detail, onping: (e: CustomEvent) => log.push(e.type + ':' + e.detail) })}
+        <svg><foreignObject><p>html</p></foreignObject></svg>
+        {h('math', {}, h('mi', {}, 'x'))}
+        <title>Compatibility</title>
+        <meta name="rebit-probe" content="head" />
+        <div id="nested" onClickCapture={() => log.push('outer capture')} onClick={() => log.push('outer bubble')} />
+      </>)
+      const custom = box.querySelector<Custom>('rebit-probe')!
+      custom.dispatchEvent(new CustomEvent('ping', { detail: 17 }))
+      const namespaces = ['svg', 'p', 'mi'].map(tag => box.querySelector(tag)!.namespaceURI)
+      const head = [document.title, document.head.querySelector('meta[name=rebit-probe]')?.getAttribute('content')]
+      const target = box.querySelector('#nested')!
+      const nested = createRoot(target)
+      flushSync(() => nested.render(<button onClickCapture={() => log.push('inner capture')} onClick={event => {
+        event.preventDefault()
+        log.push('inner ' + event.isDefaultPrevented())
+        event.stopPropagation()
+      }}>inner</button>))
+      const uncancelled = target.querySelector('button')!.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }))
+      nested.unmount()
+      const property = custom.detail === detail
+      render(null)
+      return { log, selection, before, after, namespaces, head, property, uncancelled,
+        cleaned: !document.head.querySelector('meta[name=rebit-probe]') }
+    },
     portalEvents() {
       const log: string[] = []
       render(

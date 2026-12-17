@@ -24,6 +24,9 @@ fn call0(f : Value) -> Value = "host" "call0"
 fn call1(f : Value, arg : Value) -> Value = "host" "call1"
 
 ///|
+fn eager_state(f : Value, previous : Value) -> Value = "host" "eagerState"
+
+///|
 fn is_fn(v : Value) -> Bool = "host" "isFn"
 
 ///|
@@ -31,6 +34,12 @@ fn fail(message : String) -> Unit = "host" "fail"
 
 ///|
 fn callback(f : () -> Unit) -> Value = "host" "callback"
+
+///|
+fn on_interrupt(undo : () -> Unit) -> Unit = "host" "onInterrupt"
+
+///|
+fn stage_mutation(apply : () -> Unit) -> Unit = "host" "stageMutation"
 
 ///|
 fn microtask(f : () -> Unit) -> Unit = "host" "microtask"

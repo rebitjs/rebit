@@ -1,0 +1,60 @@
+name: React compatibility
+on:
+  pull_request:
+  workflow_dispatch:
+  schedule:
+    - cron: '15 3 * * 1'
+
+permissions:
+  contents: read
+
+jobs:
+  web:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+          registry-url: https://registry.npmjs.org
+          package-manager-cache: false
+
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: '1.4.0'
+
+      - name: Install MoonBit
+        run: |
+          curl --fail --silent --show-error --location https://cli.moonbitlang.com/install/unix.sh | bash
+          echo "$HOME/.moon/bin" >> "$GITHUB_PATH"
+
+      - run: bun install --frozen-lockfile
+      - run: bun run test
+      - run: bun run test:integration
+      - name: Upstream React production tests
+        if: github.event_name != 'pull_request'
+        run: bun run test:react:web && node tests/upstream/gaps.mjs
+      - name: Upstream React development tests
+        if: github.event_name != 'pull_request' && !cancelled()
+        run: bun run test:react:dev
+      - name: Compare production gaps against development
+        if: github.event_name != 'pull_request' && !cancelled()
+        run: node tests/upstream/gaps.mjs --development
+      - name: Run Firefox and WebKit fixtures
+        if: github.event_name != 'pull_request' && !cancelled()
+        run: |
+          node node_modules/playwright-core/cli.js install --with-deps firefox webkit
+          bun run test:engines
+      - name: Save audit reports
+        if: github.event_name != 'pull_request' && !cancelled()
+        uses: actions/upload-artifact@v4
+        with:
+          name: react-web-audit
+          include-hidden-files: true
+          path: |
+            .bench/upstream/web/
+            .bench/upstream-dev/web/

@@ -4,26 +4,55 @@ type Job = () => void
 // in a microtask and let long transition renders yield between components.
 interface Scheduler {
   post: (job: Job) => void
+  task?: (job: Job) => void
   background: (job: Job) => void
   requestPaint: () => void
   shouldYield: () => boolean
+  setStrictMode?: (replaying: boolean) => void
   flush: () => void
 }
 let host: Scheduler | undefined
+export function scheduleTask(job: Job) {
+  if (host?.task) return host.task(job)
+  if (typeof MessageChannel === 'undefined') {
+    const immediate = (globalThis as any).setImmediate ?? setTimeout
+    immediate(job)
+    return
+  }
+  const { port1, port2 } = new MessageChannel()
+  port1.onmessage = () => {
+    port1.close()
+    port2.close()
+    job()
+  }
+  port2.postMessage(null)
+}
 export function configureScheduler(value: Scheduler) {
   host = value
 }
+// StrictMode's second invocation is a purity check within the same unit
+// of work. Notify deterministic hosts without yielding between invocations.
+export function strictReplay<T>(run: () => T) {
+  host?.setStrictMode?.(true)
+  try { return run() } finally { host?.setStrictMode?.(false) }
+}
 let rendering = false
+let markScheduled: ((value: boolean) => void) | undefined
+export function trackScheduling(mark: (value: boolean) => void) {
+  markScheduled = mark
+}
 let deadline = Infinity
 function runScheduled(job: Job) {
   const saved = rendering
   const until = deadline
   rendering = true
+  markScheduled?.(true)
   deadline = performance.now() + 8
   try {
     job()
   } finally {
     rendering = saved
+    markScheduled?.(saved)
     deadline = until
   }
 }
@@ -67,11 +96,11 @@ let synchronous: Map<object, Job> | undefined
 export function isSyncBatch() {
   return synchronous !== undefined
 }
-export function scheduleRoot(owner: object, render: Job) {
+export function scheduleRoot(owner: object, render: Job, inAct = false) {
   const batch = synchronous ?? roots
   if (batch === roots && !roots.size) {
     if (host) host.post(flushRoots)
-    else queueMicrotask(flushRoots)
+    else if (!inAct) queueMicrotask(flushRoots)
   }
   batch.set(owner, render)
 }
@@ -96,6 +125,14 @@ function flushRoots() {
 export function requestPaint() {
   host?.requestPaint()
 }
+// Native microtasks cannot be advanced by a synchronous act scope.
+const hydrationJobs = new Set<Job>()
+function drainHydration() {
+  for (const job of hydrationJobs) {
+    hydrationJobs.delete(job)
+    job()
+  }
+}
 export function scheduleHydration(job: Job) {
   if (host) {
     // Let the shell paint, then prioritize updates to interactive content
@@ -105,7 +142,10 @@ export function scheduleHydration(job: Job) {
       runScheduled(job)
       requestPaint()
     })
-  } else queueMicrotask(job)
+  } else {
+    hydrationJobs.add(job)
+    if (hydrationJobs.size === 1) queueMicrotask(drainHydration)
+  }
 }
 export function schedulePassive(job: Job) {
   if (host) {
@@ -149,4 +189,5 @@ export function runJobs(jobs: Job[]) {
 export function flushWork() {
   flushRoots()
   host?.flush()
+  drainHydration()
 }

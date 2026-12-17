@@ -11,7 +11,7 @@ import { PassThrough } from 'node:stream'
 import { text as readText } from 'node:stream/consumers'
 import * as React from 'react'
 import * as ReactServer from 'react-dom/server'
-import { launch } from '../scripts/chrome.mjs'
+import { launch } from './engine.mjs'
 import { serve } from '../scripts/server.mjs'
 
 function specimen(api) {
@@ -80,7 +80,7 @@ const cached = R.cache(async key => {
 function Resource() {
   return R.use(cached('result'))
 }
-for (const expected of [1, 2]) {
+for (const expected of [2, 4]) {
   const html = await S.renderToReadableStream(R.createElement(Resource))
   assert.equal(await new Response(html).text(), 'result')
   assert.equal(requests, expected)
@@ -148,7 +148,7 @@ const reactCompiler = {
 const browser = await launch(),
   server = await serve()
 try {
-  let reference
+  let reference, domReference
   for (const mode of ['react', 'native', 'compiled', 'react-compiler']) {
     const outDir = resolve('.bench/compat-app', mode)
     const bundle = await build({
@@ -198,6 +198,14 @@ try {
     const steps = []
     try {
       assert.deepEqual(await action('ranges'), [0, 'cba', 3, true, true, 'a', ['c'], true, 0])
+      const dom = await action('browserDOM')
+      if (mode === 'react') {
+        assert.equal(dom.property && dom.cleaned && !dom.uncancelled, true)
+        assert.deepEqual(dom.selection, [true, 1, 4])
+        assert.deepEqual(dom.after, ['seed', true, false])
+        assert.deepEqual(dom.head, ['Compatibility', 'head'])
+        domReference = dom
+      } else assert.deepEqual(dom, domReference)
       assert.deepEqual(await action('portalEvents'), ['capture', 'target', 'bubble'])
       assert.deepEqual(await action('hydrateBoundary'), ['clientafter', true, 0, ''])
       assert.deepEqual(await action('hydrateDocument'), [true, true, true, 0])

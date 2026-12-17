@@ -78,7 +78,7 @@ Open `/tests/demo.html` at the local URL Vite prints to try hooks and signals si
 
 ### Upstream React tests
 
-Rebit passed 3,945 React 19.3.1 web tests, with 470 skipped. Jest maps React imports to Rebit and runs with React’s production flags. Compatibility varies by feature, so test your app when switching. [React test results](https://rebitjs.com/#react-tests)
+The pinned React 19.3.1 web audits recorded 3,945 production passes and 4,024 development passes, with 470 and 401 skips respectively. The [compatibility matrix](COMPATIBILITY.md) details skipped and unasserted cases, tested environments, ecosystem fixtures and release checks.
 
 ## License
 

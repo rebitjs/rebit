@@ -19,7 +19,7 @@ const files =
   (repository ? paths : web).filter(path => (!remaining || !web.includes(path)) && filter.test(path))
 if (!files.length) throw Error('No matching upstream suites')
 const dir = resolve(
-  '.bench/upstream',
+  process.env.REBIT_DEV ? '.bench/upstream-dev' : '.bench/upstream',
   patterns.length ? 'focused' : remaining ? 'remaining' : repository ? 'repository' : 'web'
 )
 mkdirSync(dir, { recursive: true })
@@ -39,6 +39,8 @@ async function run(batch) {
   const base = dir + '/' + name
   const json = base + '.json'
   rmSync(json, { force: true })
+  const checks = base + '.checks.jsonl'
+  writeFileSync(checks, '')
   const fd = openSync(base + '.log', 'w')
   const child = spawn(
     process.execPath,
@@ -65,6 +67,7 @@ async function run(batch) {
       env: {
         ...process.env,
         npm_lifecycle_event: 'test:react:jest',
+        REBIT_CHECKS: checks,
         REBIT_UPSTREAM: repository ? 'repository' : 'web',
       },
       stdio: ['ignore', fd, fd],

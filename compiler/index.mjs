@@ -1,3 +1,6 @@
+import { refresh } from './refresh.mjs'
+import commonjs from '@rollup/plugin-commonjs'
+import { resolve, dirname } from 'node:path'
 import { transformAsync } from '@babel/core'
 import { memoize, optedOut } from './memoize.mjs'
 
@@ -224,31 +227,66 @@ export const aliases = [
   { find: /^react$/, replacement: 'rebitjs' },
   { find: /^react\/react\.react-server$/, replacement: 'rebitjs/react-server' },
   { find: /^react-dom$/, replacement: 'rebitjs/dom' },
-  { find: /^react-dom\/(client|test-utils)$/, replacement: 'rebitjs/$1' },
-  { find: /^react-dom\/(server|static)(?:\.(?:node|browser|edge|bun))?$/, replacement: 'rebitjs/$1' },
+  { find: /^react-dom\/(client|profiling|test-utils)$/, replacement: 'rebitjs/$1' },
+  { find: /^react-dom\/(server|static)\.(?:browser|edge)$/, replacement: 'rebitjs/$1.browser' },
+  { find: /^react-dom\/((?:server|static)(?:\.node)?|server\.bun)$/, replacement: 'rebitjs/$1' },
   { find: /^react\/(jsx(?:-dev)?-runtime|compiler-runtime)$/, replacement: 'rebitjs/$1' },
 ]
 
+// CommonJS dependencies need static imports for the asynchronous Wasm entry.
+// Rollup binds load, whereas Rolldown passes it as a context method.
+function interop() {
+  const plugin = commonjs({ include: /node_modules/, strictRequires: 'auto' })
+  const transform = plugin.transform
+  plugin.transform = async function (code, id, ...args) {
+    // Resolve the conventional production/development CommonJS forwarding
+    // entry before conversion so Rolldown sees the actual named exports.
+    const entry = code.match(/^\s*(?:['"]use strict['"];)?\s*if\s*\(process.env.NODE_ENV === ['"]production['"]\)\s*\{\s*module.exports = require\(['"](.+?)['"]\);\s*\} else \{\s*module.exports = require\(['"](.+?)['"]\);\s*\}\s*$/)
+    if (entry && id.includes('/node_modules/') && entry.slice(1).every(path => /^\.\.?\/[\w./-]+$/.test(path))) {
+      const file = resolve(dirname(id), entry[process.env.NODE_ENV === 'production' ? 1 : 2])
+      this.addWatchFile(file)
+      return 'export * from ' + JSON.stringify(file) + '; export { default } from ' + JSON.stringify(file)
+    }
+    return transform.call(this, code, id, ...args)
+  }
+  for (const name of ['transform', 'load', 'resolveId']) {
+    const hook = plugin[name]
+    if (typeof hook !== 'function') continue
+    plugin[name] = function (...args) {
+      this.load = this.load.bind(this)
+      return hook.apply(this, args)
+    }
+  }
+  return plugin
+}
+
 export default function rebit({ delegateClicks = false, templates: compile = true, autoMemo = true } = {}) {
+  let serve = false
   return {
     name: 'rebit:templates',
+    configResolved(config) { serve = config.command === 'serve' && config.server.hmr !== false },
     enforce: 'pre',
     config() {
       return {
         resolve: { alias: aliases, dedupe: ['rebitjs'] },
+        ssr: { noExternal: true, external: ['rebitjs'] },
         oxc: { jsx: { runtime: 'automatic', importSource: 'rebitjs' } },
         // Vite prebundles by import name. Keep the aliased loader next to core.wasm.
         optimizeDeps: { exclude: ['rebitjs', 'react', 'react-dom'] },
-        build: { target: 'esnext' },
+        build: {
+          target: 'esnext',
+          rolldownOptions: { plugins: [interop()] },
+        },
       }
     },
-    async transform(source, id) {
+    async transform(source, id, options) {
       const file = id.split('?')[0]
-      if (!compile || !/\.[jt]sx$/.test(file) || file.includes('/node_modules/') || !source.includes('<')) return
+      const hot = serve && !options?.ssr && source.includes('export')
+      if ((!compile && !hot) || !/\.[jt]sx$/.test(file) || file.includes('/node_modules/') || !source.includes('<')) return
       const result = await transformAsync(source, {
         filename: file, configFile: false, babelrc: false, sourceMaps: true,
         parserOpts: { plugins: file.endsWith('.tsx') ? ['typescript', 'jsx'] : ['jsx'] },
-        plugins: [[templates, { delegateClicks, autoMemo }]],
+        plugins: [hot && refresh, compile && [templates, { delegateClicks, autoMemo }]].filter(Boolean),
       })
       return { code: result.code, map: result.map }
     },

@@ -4,7 +4,8 @@ import { escape, scriptNonce, type DocumentOptions } from './server-html.js'
 // All request data travels in escaped arguments, never in executable code.
 type Sheet = HTMLLinkElement & { __rebitLoading?: Promise<void> }
 export type Styles = [{ html: string; blocking: boolean }[], string[]]
-function reveal(id: string, segment: string | null, digest: string | null, [links, rules]: Styles) {
+export type ErrorDetails = [message: string, stack: string, componentStack: string]
+function reveal(id: string, segment: string | null, digest: string | null, [links, rules]: Styles, details?: ErrorDetails) {
   const anchor = document.getElementById(id)
   const content = segment && document.getElementById(segment)
   if (content) content.remove()
@@ -21,7 +22,14 @@ function reveal(id: string, segment: string | null, digest: string | null, [link
     if (failed || segment === null) {
       start.data = '$!'
       if (failed) anchor.setAttribute('data-dgst', 'CSS failed to load')
-      else if (digest != null) anchor.setAttribute('data-dgst', digest)
+      else {
+        if (digest != null) anchor.setAttribute('data-dgst', digest)
+        if (details) {
+          anchor.setAttribute('data-msg', details[0])
+          anchor.setAttribute('data-stck', details[1])
+          anchor.setAttribute('data-cstck', details[2])
+        }
+      }
     } else if (content) {
       let node: ChildNode | null = anchor
       let level = 0
@@ -131,13 +139,14 @@ export function completion(
   html: string | undefined,
   digest: string | null | undefined,
   styles: Styles,
-  partial = false
+  partial = false,
+  details?: ErrorDetails
 ) {
   const prefix = options.identifierPrefix ?? ''
   const id = prefix + (partial ? 'P:' : 'B:') + index.toString(16)
   const segment = digest === null ? prefix + 'S:' + index.toString(16) : null
   const chunk = segment && html !== undefined ? segmentHTML(options, index, context, html) : ''
-  const args = JSON.stringify([id, segment, digest, styles])
+  const args = JSON.stringify(details ? [id, segment, digest, styles, details] : [id, segment, digest, styles])
     .replace(/</g, '\\u003c')
     .replace(/\u2028/g, '\\u2028')
     .replace(/\u2029/g, '\\u2029')

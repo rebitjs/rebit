@@ -11,7 +11,7 @@ animateScene(byId('sky'), byId('motion'), reduced, byId('shore'))
 mountBenchmarks(reduced)
 mountMap(byId('map'))
 
-const { web } = audit
+const { web, development } = audit
 const count = n => n.toLocaleString('en-US')
 byId('passed-tests').textContent = count(web.asserted + web.unasserted)
 byId('audit-version').textContent = audit.tag
@@ -21,7 +21,7 @@ const testButtons = document.querySelectorAll('#react-tests button')
 function showResults(unit) {
   const suites = unit === 'suites'
   for (const button of testButtons) button.setAttribute('aria-pressed', String(button.value === unit))
-  for (const key of ['web','streaming','client','recovery']) {
+  for (const key of ['web','development','streaming','client','recovery']) {
     const group = audit[key]
     const passed = suites ? group.passedSuites : group.asserted + group.unasserted
     const skipped = suites ? group.skippedSuites : group.skipped
@@ -44,8 +44,8 @@ function showResults(unit) {
     byId('audit-'+key).replaceChildren(labels,bar)
   }
   byId('audit-note').textContent = suites
-    ? 'Each suite groups related tests in one file. The production run skipped ' + count(web.skippedSuites) + ' entire suites.'
-    : 'Of the tests that passed, ' + count(web.asserted) + ' made Jest assertions and ' + count(web.unasserted) + ' ran without them.'
+    ? 'Each suite groups related tests in one file. The audit classifies skips for both builds.'
+    : 'The pass totals include ' + count(web.unasserted) + ' production and ' + count(development.unasserted) + ' development cases without Jest assertions. The audit documents their coverage.'
 }
 for (const button of testButtons) button.onclick = () => showResults(button.value)
 showResults('tests')

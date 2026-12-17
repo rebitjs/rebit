@@ -1,3 +1,6 @@
+import { exotic, renderer } from './exotic.js'
+import { scheduledRender, strictReplay } from './scheduler.js'
+import { development, withStack, classWarning, validateClass, checkLifecycles, reportLifecycles } from './development.js'
 import { waitForStyles } from './client-head.js'
 import { renderBoundary } from './suspense.js'
 import { Activity, hidden, observe } from './visibility.js'
@@ -8,11 +11,17 @@ import {
   shallowEqual,
   flushUpdates,
   deferredBatch,
+  includeContinuous,
   deferUpdate,
   type DeferredWrites,
 } from './runtime.js'
 import {
   handleError,
+  committing,
+  onInterrupt,
+  onYield,
+  beginProfile,
+  profileRoot,
   reportError,
   enqueue,
   attach,
@@ -24,9 +33,10 @@ import {
   type Scope,
   current,
 } from './lifecycle.js'
-import { use, useState, useContext, type Context } from './hooks.js'
+import { useState, useContext, type Context } from './hooks.js'
 import {
   jsx,
+  staticChildren,
   Fragment,
   type Component as FunctionComponent,
   type ComponentClass,
@@ -36,22 +46,36 @@ import {
 
 export function memo<P extends Props>(
   component: FunctionComponent<P> | ComponentClass<P>,
-  equal: (a: P, b: P) => boolean = shallowEqual
+  equal?: ((a: P, b: P) => boolean) | null
 ): FunctionComponent<P> {
+  if (development && component == null)
+    console.error('memo: The first argument must be a component. Instead received: ' + component)
   const wrapped = (props: P) =>
     (component as any).prototype?.isReactComponent
       ? jsx(component, props)
-      : (component as FunctionComponent<P>)(props)
-  wrapped[compare] = equal
-  wrapped.displayName = (component as any).displayName ?? component.name
-  return wrapped
+      : renderer(component)(props)
+  wrapped[compare] = equal ?? shallowEqual
+  wrapped.displayName = (component as any)?.displayName ?? component?.name
+  return exotic({ $$typeof: Symbol.for('react.memo'), type: component, compare: equal ?? null }, wrapped, component)
 }
 export function forwardRef<T, P = {}>(
   render: (props: P, ref: Ref<T>) => Child
 ): FunctionComponent<P & { ref?: Ref<T> }> {
-  return function ForwardRef({ ref, ...props }) {
+  if (development) {
+    if ((render as any)?.$$typeof === Symbol.for('react.memo'))
+      console.error('forwardRef requires a render function but received a `memo` component. Instead of forwardRef(memo(...)), use memo(forwardRef(...)).')
+    else if (typeof render !== 'function')
+      console.error('forwardRef requires a render function but was given ' + (render === null ? 'null' : typeof render) + '.')
+    else if (render.length !== 0 && render.length !== 2)
+      console.error('forwardRef render functions accept exactly two parameters: props and ref. ' +
+        (render.length === 1 ? 'Did you forget to use the ref parameter?' : 'Any additional parameter will be undefined.'))
+    if ((render as any)?.defaultProps != null)
+      console.error('forwardRef render functions do not support defaultProps. Did you accidentally pass a React component?')
+  }
+  function ForwardRef({ ref, ...props }: P & { ref?: Ref<T> }) {
     return render(props as P, ref ?? null)
   }
+  return exotic({ $$typeof: Symbol.for('react.forward_ref'), render }, ForwardRef, render)
 }
 interface Update {
   update: any
@@ -105,6 +129,17 @@ Component.prototype.setState = function (this: any, update: any, callback?: () =
 Component.prototype.forceUpdate = function (this: any, callback?: () => void) {
   this.updater.enqueueForceUpdate(this, callback, 'forceUpdate')
 }
+if (development) {
+  const advice = {
+    replaceState: 'Refactor your code to use setState instead (see https://github.com/facebook/react/issues/3236).',
+    isMounted: 'Instead, make sure to clean up subscriptions and pending requests in componentWillUnmount to prevent memory leaks.',
+  }
+  for (const [name, message] of Object.entries(advice))
+    Object.defineProperty(Component.prototype, name, {
+      configurable: true,
+      get() { console.warn(name + '(...) is deprecated in plain JavaScript React classes. ' + message) },
+    })
+}
 export class PureComponent<P = {}, S = {}> extends Component<P, S> {}
 type RecordState = {
   instance: any
@@ -138,23 +173,70 @@ export function findDOMNode(instance: any) {
     )
   return record.lookup?.() ?? null
 }
+let warnedCallbacks: Set<string> | undefined
+let warnedServerUpdates: WeakSet<Function> | undefined
+let unmounting = false
 function enqueueUpdate(component: object, update: Update) {
   const record = records.get(component)
+  if (development && update.callback != null && typeof update.callback !== 'function') {
+    const key = String(update.force) + String(update.callback)
+    if (!warnedCallbacks?.has(key)) {
+      ;(warnedCallbacks ??= new Set()).add(key)
+      console.error('Expected the last optional `callback` argument to be a function. Instead received: %s.', update.callback)
+    }
+  }
+  if (development && !record && current?.name === component.constructor.name) {
+    const method = update.force ? 'forceUpdate' : 'setState'
+    const name = current.name
+    withStack(null, () => classWarning(component.constructor, "Can't call " + method + ' on a component that is not yet mounted. This is a no-op, but it might indicate a bug in your application. Instead, assign to `this.state` directly or define a `state = {};` class property with the desired state in the ' + name + ' component.'))
+  }
   if (record) {
+    if (record.owner.root.server && !record.preparing) {
+      if (development) {
+        const message = 'Can only update a mounting component. This usually means you called ' +
+        (update.force ? 'forceUpdate' : 'setState') + '() outside componentWillMount() on the server. This is a no-op.\n\nPlease check the code for the ' + record.owner.name + ' component.'
+        if (current) withStack(null, () => classWarning(component.constructor, message))
+        else if (!warnedServerUpdates?.has(component.constructor)) {
+          ;(warnedServerUpdates ??= new WeakSet()).add(component.constructor)
+          console.error(message)
+        }
+      }
+      return
+    }
+    if (development && unmounting && !record.mounted && !record.preparing && !current)
+      withStack(null, () => classWarning(component.constructor,
+        "Can't perform a React state update on a component that hasn't mounted yet. This indicates that you have a side-effect in your render function that asynchronously tries to update the component. Move this work to useEffect instead."))
+    if (development && current?.classRender)
+      classWarning(component.constructor, 'Cannot update during an existing state transition (such as within `render`). Render methods should be a pure function of props and state.')
     const key = deferredBatch(record.owner)
     if (key) {
       const queue: DeferredWrites<Update> = record.deferred ?? { waiting: 0, writes: [] }
-      deferUpdate(key, record.owner, () => {
+      const apply = () => {
         if (--queue.waiting) return
         record.deferred = undefined
-        if ('base' in queue) record.updates.push({ update: queue.base, replace: true, force: false })
-        for (const write of queue.writes) record.updates.push(write)
+        const batch = queue.writes.slice()
+        if ('base' in queue) batch.unshift({ update: queue.base, replace: true, force: false })
+        record.updates.push(...batch)
+        if (scheduledRender() && !committing) onInterrupt(() => {
+          if (record.owner.disposed || record.deferred) return
+          // renderClass has restored the consumed updates. Replay this batch
+          // separately, preserving each callback on its own commit.
+          record.updates = record.updates.filter(update => !batch.includes(update))
+          record.deferred = queue
+          queue.waiting++
+          deferUpdate(key, record.owner, apply)
+        })
         record.refresh()
-      })
+      }
+      deferUpdate(key, record.owner, apply)
       record.deferred = queue
       queue.waiting++
       queue.writes.push(update)
       return
+    }
+    if (!current) {
+      record.owner.root.interrupt?.(record.owner)
+      includeContinuous(record.owner)
     }
     const queue = record.deferred
     if (queue) {
@@ -181,9 +263,22 @@ function enqueueUpdate(component: object, update: Update) {
 export function renderClass(Type: any, props: Props) {
   const owner = scope()
   const ref = props.ref
-  if (Object.hasOwn(props, 'ref')) {
-    props = { ...props }
-    delete props.ref
+  // State updates and boundary retries reuse the same element. Resolving
+  // its props again would spuriously trigger componentWillReceiveProps.
+  const resolved = slot<{ source?: Props; value?: Props }>(() => ({}))
+  if (resolved.source === props) props = resolved.value!
+  else {
+    if (scheduledRender()) {
+      const { source, value } = resolved
+      onInterrupt(() => { resolved.source = source; resolved.value = value })
+    }
+    resolved.source = props
+    if (Object.hasOwn(props, 'ref') || Type.defaultProps) {
+      props = { ...props }
+      delete props.ref
+      for (const key in Type.defaultProps) if (props[key] === undefined) props[key] = Type.defaultProps[key]
+    }
+    resolved.value = props
   }
   const context = Type.contextType?.Provider
     ? useContext(Type.contextType)
@@ -192,9 +287,20 @@ export function renderClass(Type: any, props: Props) {
       : emptyContext
   const [, refresh] = useState(0)
   const record = slot<RecordState>(() => {
-    const instance = new Type(props, context)
+    if (development && owner.strict) new Type(props, context)
+    let instance: any
+    if (development) withStack('\n    at ' + owner.name, () => { instance = new Type(props, context) })
+    else instance = new Type(props, context)
+    if (development) {
+      owner.stateNode = instance
+      validateClass(Type, instance, props, !!owner.root.server)
+    }
     instance.props = props
     instance.context = context
+    if (development) {
+      checkLifecycles(owner.root, Type, instance, !!owner.strict, !!owner.root.server)
+      if (!owner.root.server) afterRender('layout', () => reportLifecycles(owner.root))
+    }
     instance.updater = updater
     if (instance.state === undefined) instance.state = null
     const r: RecordState = {
@@ -215,7 +321,10 @@ export function renderClass(Type: any, props: Props) {
         try {
           r.detach?.()
           r.detach = undefined
-          instance.componentWillUnmount?.()
+          const previous = unmounting
+          if (development) unmounting = true
+          try { instance.componentWillUnmount?.() }
+          finally { if (development) unmounting = previous }
         } catch (error) {
           handleError(owner, error)
         }
@@ -248,13 +357,13 @@ export function renderClass(Type: any, props: Props) {
   })
   const { instance, mounted } = record
   const oldProps = instance.props,
-    oldState = instance.state
+    oldState = instance.state,
+    oldContext = instance.context
   const version = ++record.version
   const errors = record.errors
   const recovering = !!errors
   let derived = false
   if (!owner.root.server && !owner.rewind) {
-    const oldContext = instance.context
     const oldOutput = record.output
     const updates = record.updates.slice()
     owner.rewind = () => {
@@ -290,8 +399,20 @@ export function renderClass(Type: any, props: Props) {
             reportError(() =>
               owner.root.onCaughtError!(error, { componentStack: stack, errorBoundary: instance })
             )
-          else reportError(() => console.error(error))
+          else if (development) {
+            const component = stack.match(/\bat ([^\s(]+)/)?.[1]
+            reportError(() => console.error('%o\n\n%s\n\n%s\n', error,
+              component ? 'The above error occurred in the <' + component + '> component.'
+                : 'The above error occurred in one of your React components.',
+              'React will try to recreate this component tree from scratch using the error boundary you provided, ' +
+                (Type.displayName || Type.name || 'Anonymous') + '.'))
+          } else reportError(() => console.error(error))
           instance.componentDidCatch?.(error, { componentStack: stack })
+          if (development && !Type.getDerivedStateFromError && !record.updates.length) {
+            const name = Type.displayName || Type.name || 'Anonymous'
+            console.error(name + ': Error boundaries should implement getDerivedStateFromError(). ' +
+              'In that method, return a state update to display an error message or fallback UI.\n    at ' + name)
+          }
         },
       })
     }
@@ -310,6 +431,8 @@ export function renderClass(Type: any, props: Props) {
     record.preparing = false
   }
   if (instance.state !== oldState) {
+    if (development) classWarning(Type, owner.name + (mounted ? '.componentWillReceiveProps' : '.componentWillMount') +
+      "(): Assigning directly to this.state is deprecated (except inside a component's constructor). Use setState instead.")
     record.updates.push({ update: instance.state, replace: true, force: false })
     instance.state = oldState
   }
@@ -317,25 +440,35 @@ export function renderClass(Type: any, props: Props) {
     force = false
   const pending = record.updates.splice(0)
   for (const job of pending) {
+    if (development && owner.strict && typeof job.update === 'function') job.update.call(instance, next, props)
     const patch = typeof job.update === 'function' ? job.update.call(instance, next, props) : job.update
     if (job.replace) next = patch
     else if (patch != null) next = { ...next, ...patch }
     force ||= job.force
   }
   if (Type.getDerivedStateFromProps) {
+    if (development && owner.strict) Type.getDerivedStateFromProps(props, next)
     const patch = Type.getDerivedStateFromProps(props, next)
+    if (development && patch === undefined)
+      classWarning(Type, owner.name + '.getDerivedStateFromProps(): A valid state object (or null) must be returned. You have returned undefined.')
     if (patch != null) next = { ...next, ...patch }
   }
+  if (development && owner.strict && mounted && !force &&
+    (oldProps !== props || oldState !== next || context !== instance.context))
+    instance.shouldComponentUpdate?.(props, next, context)
+  let decision = true
   const should =
     !mounted ||
     force ||
     ((oldProps !== props || oldState !== next || context !== instance.context) &&
       (instance.shouldComponentUpdate
-        ? instance.shouldComponentUpdate(props, next, context)
+        ? (decision = instance.shouldComponentUpdate(props, next, context))
         : !(instance instanceof PureComponent) ||
           !shallowEqual(oldProps, props) ||
           !shallowEqual(oldState, next))) ||
     context !== instance.context
+  if (development && decision === undefined)
+    classWarning(Type, owner.name + '.shouldComponentUpdate(): Returned undefined instead of a boolean value. Make sure to return true or false.')
   if (mounted && should && legacy) {
     instance.componentWillUpdate?.(props, next, context)
     instance.UNSAFE_componentWillUpdate?.(props, next, context)
@@ -352,12 +485,34 @@ export function renderClass(Type: any, props: Props) {
     }
   }
   const priorOutput = record.output
+  if (mounted && scheduledRender() && !owner.root.server) {
+    const restore = () => {
+      instance.props = oldProps
+      instance.state = oldState
+      instance.context = oldContext
+    }
+    // An event fired during a yield sees the last committed class instance.
+    onYield(restore, () => {
+      instance.props = props
+      instance.state = next
+      instance.context = context
+    })
+    onInterrupt(() => {
+      restore()
+      record.output = priorOutput
+      record.updates.unshift(...pending)
+      owner.rewind = undefined
+    })
+  }
   if (should) {
     owner.classRender = true
     try {
+      if (development && owner.strict && !recovering) strictReplay(() => instance.render())
       record.output = recovering && !Type.getDerivedStateFromError ? null : instance.render()
     } finally {
       owner.classRender = false
+      if (development && instance.props !== props)
+        classWarning(Type, 'It looks like ' + owner.name + ' is reassigning its own `this.props` while rendering. This is not supported and can lead to confusing bugs.')
     }
   }
   if (recovering) {
@@ -380,6 +535,8 @@ export function renderClass(Type: any, props: Props) {
     captureSnapshot(() => {
       try {
         snapshot = instance.getSnapshotBeforeUpdate(oldProps, oldState)
+        if (development && snapshot === undefined)
+          classWarning(Type, owner.name + '.getSnapshotBeforeUpdate(): A snapshot value (or null) must be returned. You have returned undefined.')
       } catch (error) {
         handleError(owner, error)
       }
@@ -417,6 +574,10 @@ Object.defineProperty(PureComponent.prototype, 'isPureReactComponent', { value: 
 
 type ContainerProps = { children?: Child }
 export function StrictMode({ children }: ContainerProps) {
+  if (development && current && !current.root.server) {
+    current.strict = true
+    if (!current.parent && current.container === current.root.container) current.replayMount = true
+  }
   return children
 }
 export function Suspense({ children, fallback }: ContainerProps & { fallback?: Child }) {
@@ -449,7 +610,7 @@ export function Suspense({ children, fallback }: ContainerProps & { fallback?: C
   if (state.cancel) {
     if (state.committed === undefined) return fallback
     if (!owner.root.hydratable) return renderBoundary(owner, state.committed, fallback, true)
-    return [jsx(Activity, { mode: 'hidden', children: state.committed }, owner.generation), fallback]
+    return staticChildren([jsx(Activity, { mode: 'hidden', children: state.committed }, owner.generation), fallback])
   }
   state.committed = children
   if (!owner.root.hydratable) return renderBoundary(owner, children, fallback)
@@ -488,16 +649,48 @@ export function Suspense({ children, fallback }: ContainerProps & { fallback?: C
   }
   if (waiting && owner.generation) return fallback
   const main = jsx(Activity, { mode: waiting ? 'hidden' : 'visible', children }, owner.generation)
-  return waiting ? [main, fallback] : main
+  return waiting ? staticChildren([main, fallback]) : main
 }
 export function lazy<P extends Props>(
   load: () => Promise<{ default: FunctionComponent<P> | ComponentClass<P> }>
 ): FunctionComponent<P> {
-  let module: ReturnType<typeof load> | undefined
-  const read = () => use((module ??= load())).default
-  return Object.assign((props: P) => jsx(read(), props), { [lazyType]: read })
+  const payload = { _status: -1, _result: load as any, ...(development ? { _ioInfo: null } : {}) }
+  function initialize(state: typeof payload) {
+    if (state._status === -1) {
+      const start = state._result
+      const promise = start()
+      const settle = (status: number, result: unknown) => {
+        if (state._status > 0) return
+        state._status = status
+        state._result = result
+      }
+      promise.then((module: unknown) => settle(1, module), (error: unknown) => settle(2, error))
+      if (state._status === -1) settle(0, promise)
+    }
+    if (state._status === 1) return state._result.default
+    throw state._result
+  }
+  const read = () => initialize(payload)
+  const descriptor = { $$typeof: Symbol.for('react.lazy'), _payload: payload, _init: initialize,
+    ...(development ? { _debugInfo: null } : {}) }
+  Object.defineProperty(descriptor, lazyType, { value: read })
+  const render = Object.assign((props: P) => jsx(read(), props), { [lazyType]: read })
+  return exotic(descriptor, render)
 }
 // Production builds without profiling enabled render the subtree directly.
-export function Profiler({ children }: ContainerProps & { id: string; onRender: Function }) {
+export function Profiler({ children, id, onRender }: ContainerProps & { id: string; onRender: Function }) {
+  const start = development ? beginProfile : current?.root[profileRoot]
+  if (start && current && !current.root.server) {
+    if (development && typeof id !== 'string')
+      console.error('Profiler must specify an "id" of type `string` as a prop. Received the type `' + typeof id + '` instead.')
+    const profile = current.profile ??= { mounted: false, id, onRender, actual: 0, base: 0 }
+    if (scheduledRender() && (profile.id !== id || profile.onRender !== onRender)) {
+      const previous = { id: profile.id, onRender: profile.onRender }
+      onInterrupt(() => Object.assign(profile, previous))
+    }
+    profile.id = id
+    profile.onRender = onRender
+    start(current)
+  }
   return children
 }

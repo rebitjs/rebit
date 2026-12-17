@@ -17,9 +17,9 @@ export function marker(parent: Node) {
   links.set(node, { next: null })
   return node
 }
-// Suppressed hydration may leave a missing text child as a logical slot.
-// Materialize it on the first update that actually changes its content.
-export function revealText(node: Text) {
+// Materialize a previously virtual host node at its current logical position.
+// This covers suppressed hydration text and uncommitted concurrent mounts.
+export function revealNode(node: Node) {
   const link = links.get(node)
   if (!link?.parent) return
   const { parent, next } = link

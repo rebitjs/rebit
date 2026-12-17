@@ -1,3 +1,4 @@
+import { development } from './development.js'
 import { enqueue, commit, handleError, Scope, scope } from './lifecycle.js'
 import { assignAction, activeAction, latestAction, runAction } from './actions.js'
 import { listenSubmit } from './events.js'
@@ -48,15 +49,31 @@ export function formAction(node: HTMLElement, value: any) {
   if (typeof value === 'function' || (value && typeof value === 'object')) actions.set(node, value)
   else actions.delete(node)
 }
+// WebKit replaces the child nodes of <output> on form reset, even when
+// the default text is unchanged. Keep the nodes the renderer will patch.
+function resetFields(form: HTMLFormElement) {
+  const outputs = Array.from(form.querySelectorAll('output'), element => ({
+    element, nodes: Array.from(element.childNodes), text: element.textContent,
+  }))
+  form.reset()
+  for (const { element, nodes, text } of outputs) {
+    if (element.textContent === text && nodes.length && nodes.every(n => !n.parentNode))
+      element.replaceChildren(...nodes)
+  }
+}
 export function resetForm(form: HTMLFormElement) {
   const owner = forms.get(form)?.owner
   if (!owner) throw Error('Invalid form element.')
   if (activeAction) {
     assignAction(owner.root)
     activeAction.after(() => {
-      if (forms.has(form)) form.reset()
+      if (forms.has(form)) resetFields(form)
     })
-  } else form.reset()
+  } else {
+    if (development)
+      console.error('requestFormReset was called outside a transition or action. To fix, move to an action, or wrap with startTransition.')
+    resetFields(form)
+  }
 }
 export function releaseForm(form: HTMLFormElement) {
   forms.delete(form)
@@ -95,7 +112,7 @@ export function listenForm(form: HTMLFormElement) {
     }
     const finish = () => {
       if (!current() || failed) return
-      if (!prevented) form.reset()
+      if (!prevented) resetFields(form)
       notify(idle)
     }
     if (prevented) {

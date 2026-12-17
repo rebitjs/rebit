@@ -5,7 +5,7 @@ module.exports = class {
       .filter(test => test.status === 'passed')
     const asserted = passed.filter(test => test.numPassingAsserts > 0).length
     console.log(
-      `Upstream production cases: ${asserted} passes with Jest assertions, ${passed.length - asserted} without (includes dev-only diagnostics).`
+      `Upstream ${process.env.REBIT_DEV ? 'development' : 'production'} cases: ${asserted} passes with Jest assertions, ${passed.length - asserted} without (includes dev-only diagnostics).`
     )
   }
 }

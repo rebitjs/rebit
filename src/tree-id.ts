@@ -1,3 +1,4 @@
+import { renderer } from './exotic.js'
 import { asArray, iteratorFor, lazyType } from './children.js'
 import { Fragment, type VNode } from './jsx-runtime.js'
 
@@ -22,7 +23,7 @@ export function position(value: any, path = ''): any {
     return list.map((item, index) => position(item, branch(path, list.length, index)))
   }
   if (value.type?.unpack) return position(value.type.unpack(value.props), path)
-  if (typeof value.type === 'function' || (value.type === Fragment && value.props.ref != null))
+  if (typeof renderer(value.type) === 'function' || (typeof value.type === 'symbol' && (value.type !== Fragment || value.props.ref != null)))
     return { ...value, [treePath]: path }
   if ((typeof value.type === 'string' || value.type === Fragment) && value.props?.children != null)
     return { ...value, props: { ...value.props, children: position(value.props.children, path) } }

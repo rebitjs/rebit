@@ -1,11 +1,16 @@
+import { checkStylesheet } from './resource-warnings.js'
+import { checkNesting, recordHost } from './nesting.js'
+import { development, withStack } from './development.js'
+import { HydrationDiff, clientTag, type Difference } from './hydration-diff.js'
 import { isHeadNode, isPersistent, isSingleton, prepareDocument, specialElement } from './client-head.js'
 import type { Props } from './jsx-runtime.js'
 import { place, remove, isMarker, marker } from './markers.js'
 import { registerHost, mountImage, blockEvents } from './events.js'
 import { scheduleHydration, scheduleWork } from './scheduler.js'
 import { flushUpdates } from './runtime.js'
-import { enqueue, isThenable, type Owner, type Scope } from './lifecycle.js'
+import { current, enqueue, isThenable, type Owner, type Scope } from './lifecycle.js'
 
+let diff: HydrationDiff | undefined
 let pending: Map<Node, ChildNode[]> | undefined
 let options: Owner | undefined
 // Only immediate text children inherit suppression. Structural mismatches
@@ -37,7 +42,7 @@ export function queueRetry(retry: () => void) {
 }
 const deferred = new WeakMap<
   Scope,
-  { start: Start; end: ChildNode; error?: { cause: unknown }; waiting?: boolean; unblock?: () => void }
+  { start: Start; end: ChildNode; diff?: HydrationDiff; error?: { cause: unknown }; waiting?: boolean; unblock?: () => void }
 >()
 function report(root: Owner, cause: unknown, boundary: boolean) {
   const part = boundary ? 'from the nearest Suspense boundary' : 'the entire root'
@@ -63,7 +68,7 @@ export function enterBoundary(owner: Scope) {
   let end: ChildNode
   let region: ChildNode[]
   if (saved) {
-    if (saved.waiting || saved.start.data === '$?') return true
+    if (saved.waiting || saved.start.data === '$?' || saved.start.data === '$~') return true
     saved.unblock?.()
     deferred.delete(owner)
     ;({ start, end } = saved)
@@ -71,6 +76,8 @@ export function enterBoundary(owner: Scope) {
     region = []
     for (let n = start.nextSibling; n && n !== end; n = n.nextSibling) region.push(n)
     region.reverse()
+    const previousDiff = diff
+    if (development) diff = saved.diff
     const previous = pending,
       original = options,
       hydrating = owner.root.hydrating
@@ -84,19 +91,26 @@ export function enterBoundary(owner: Scope) {
       } finally {
         owner.root.hydrating = hydrating
         options = original
+        if (development) diff = previousDiff
         pending = previous
       }
     }
   } else {
     start = outer?.at(-1) as Start
-    if (!outer || start?.nodeType !== 8 || !/^\$[!?]?$/.test(start.data)) return
+    if (!outer) return
+    if (start?.nodeType !== 8 || !/^\$[!?~]?$/.test(start.data)) {
+      if (development && diff && owner.name === 'Suspense')
+        mismatch(false, 'Suspense', diff.mismatch(parent, owner.parent, 'Suspense',
+          clientTag('Suspense', owner.debugProps), start ? [start] : []), true)
+      return
+    }
     let depth = 1,
       index = outer.length - 2
     for (; index >= 0; index--) {
       const node = outer[index]
       if (node.nodeType !== 8) continue
       if (node.nodeValue === '/$' && --depth === 0) break
-      if (/^\$[!?]?$/.test(node.nodeValue!)) depth++
+      if (/^\$[!?~]?$/.test(node.nodeValue!)) depth++
     }
     if (index < 0) return
     region = outer.splice(index)
@@ -106,7 +120,7 @@ export function enterBoundary(owner: Scope) {
     // them as part of the shell before cleaning up its hydration cursors.
     if (start.data === '$' && owner.retry && parent === owner.container) {
       const tasks = (owner.root.boundaries ??= new Set())
-      const entry = { start, end, unblock: blockEvents(region) }
+      const entry = { start, end, diff, unblock: blockEvents(region) }
       deferred.set(owner, entry)
       const resume = () => {
         if (!tasks.delete(resume) || owner.disposed || deferred.get(owner) !== entry) return
@@ -126,12 +140,15 @@ export function enterBoundary(owner: Scope) {
       })
       return true
     }
-    if (start.data === '$?') {
+    if (start.data === '$?' || start.data === '$~') {
       const unblock = blockEvents(region)
-      deferred.set(owner, { start, end, unblock })
+      deferred.set(owner, { start, end, diff, unblock })
       const doc = start.ownerDocument
       const retry = () => {
         if (owner.disposed || !deferred.has(owner)) return
+        // React has received the segment but is waiting for its reveal
+        // frame. DOMContentLoaded may precede the actual replacement.
+        if (start.data === '$~') return
         if (start.data === '$?') {
           if (doc.readyState === 'loading' || start.__rebitWaiting) return
           start.data = '$!'
@@ -162,15 +179,20 @@ export function enterBoundary(owner: Scope) {
   const replace = !!saved?.error || start.nodeValue === '$!'
   const staged = replace ? start.ownerDocument.createDocumentFragment() : undefined
   let failure: Error | undefined
+  let componentStack = ''
   if (replace) {
     frame.replacing = !saved?.error
     root.hydrating = false
     const template = region.at(-1) as Element | undefined
     const digest = template?.getAttribute?.('data-dgst')
     if (!saved?.error && digest !== '') {
-      const message =
+      const message = (development && template?.getAttribute?.('data-msg')) ||
         'The server could not finish this Suspense boundary, likely due to an error during server rendering. Switched to client rendering.'
       failure = Object.assign(Error(message), { digest: digest || undefined })
+      if (development) {
+        componentStack = template?.getAttribute?.('data-cstck') || ''
+        failure.stack = template?.getAttribute?.('data-stck') || failure.stack
+      }
     }
   }
   boundaries.set(region, { end, replace, staged })
@@ -191,6 +213,7 @@ export function enterBoundary(owner: Scope) {
       const next = {
         start,
         end,
+        diff,
         waiting: suspended,
         error: suspended ? undefined : frame.interrupted,
         unblock: blockEvents(region),
@@ -238,8 +261,11 @@ export function enterBoundary(owner: Scope) {
       } else (owner.disposers ??= []).push(removeComments)
       if (saved?.error && !frame.caught) report(root, saved.error.cause, true)
     }
-    if (failure && !frame.caught && !saved?.waiting)
-      root.onRecoverableError?.(failure, { componentStack: '' })
+    if (failure && !frame.caught && !saved?.waiting) {
+      const notify = () => root.onRecoverableError?.(failure, { componentStack })
+      if (development) withStack(null, notify)
+      else notify()
+    }
     root.hydrating = hydrating
     root.hydration = previousFrame
     restore?.()
@@ -256,8 +282,23 @@ export function hydrate(
 ) {
   const prev = pending,
     original = options
+  const priorDiff = diff
+  if (development) diff = new HydrationDiff()
   owner.hydrating = true
-  const frame: NonNullable<Owner['hydration']> = {}
+  let mismatchReport: (() => void) | undefined
+  let regenerate: (() => void) | undefined
+  const frame: NonNullable<Owner['hydration']> = {
+    checkRemaining() {
+      frame.checkRemaining = undefined
+      cleanPending()
+    },
+    recoverMismatch(notify) {
+      // Abandon the uncommitted root before refs and effects can run.
+      // Nested Suspense boundaries own a separate hydration frame.
+      frame.interrupted = { cause: missingBoundary }
+      mismatchReport = notify
+    },
+  }
   owner.hydration = frame
   options = owner
   pending = cursor ?? new Map()
@@ -288,8 +329,7 @@ export function hydrate(
         }
         cause.then(retry, retry)
       } else {
-        const retry = cause === missingBoundary ? scheduleWork : queueRetry
-        retry(() => {
+        const retry = () => {
           owner.pendingShell = undefined
           const original = Array.from(root.childNodes)
           const status: NonNullable<Owner['recovery']> = {}
@@ -300,7 +340,7 @@ export function hydrate(
             owner.recovery = undefined
           }
           if (status.caught) return
-          if (cause === missingBoundary) return notifyMismatch(owner, false)
+          if (cause === missingBoundary) return mismatchReport ? mismatchReport() : notifyMismatch(owner, false)
           if (status.waiting) {
             // Keep the server output visible while the replacement waits.
             for (const child of original) if (!child.parentNode) root.appendChild(child)
@@ -311,45 +351,72 @@ export function hydrate(
             }
             status.waiting.then(complete, complete)
           } else report(owner, cause, false)
-        })
+        }
+        if (mismatchReport) regenerate = retry
+        else if (cause === missingBoundary) scheduleWork(retry)
+        else queueRetry(retry)
       }
-    } else cleanPending()
+    } else {
+      frame.checkRemaining?.()
+      if (development && !owner.mismatch && diff?.attributes) {
+        const { detail, stack } = diff.attributes
+        withStack(stack, () => console.error("A tree hydrated but some attributes of the server rendered HTML didn't match the client properties. This won't be patched up." + detail))
+      }
+    }
   } finally {
+    if (development) diff = priorDiff
     owner.hydration = undefined
     owner.hydrating = false
     pending = prev
     options = original
   }
+  regenerate?.()
 }
 function cleanPending() {
   for (const [parent, nodes] of pending!) {
-    // At the container an empty render has claimed no host children.
-    // Leave pre-existing root siblings (for example browser extensions) alone.
-    if (parent === options?.container && nodes.length === parent.childNodes.length && !options.mismatch)
-      continue
+    // Unclaimed siblings at the root may belong to a browser extension.
+    // Extra children of a claimed host, however, invalidate the tree.
+    if (parent === options?.container && !options.mismatch) continue
     for (const node of nodes) {
       if (node.nodeType === 8 && (node.nodeValue === '$?' || node.nodeValue === '/$')) continue
       if (
         node.nodeType === 1 &&
         ((node.parentNode as Element)?.localName === 'body' ||
-          (node as Element).matches('head,body,script,style,link,meta,title,[hidden][id]') ||
+          (node as Element).matches('head,body,script,style,link,meta,title,[hidden][id],input[type="hidden"]') ||
           isPersistent(node) ||
           (node.parentNode as Element)?.localName === 'head')
       )
         continue
-      if (node.nodeType !== 8) mismatch()
+      if (node.nodeType !== 8 && !options?.mismatch) {
+        const detail = development ? diff?.mismatch(parent, undefined, undefined, undefined,
+          nodes.at(-1)?.nodeType === 8 && /^\$!?$/.test(nodes.at(-1)!.nodeValue!)
+            ? [nodes.at(-1)!] : nodes.filter(child => child.nodeType !== 8).reverse()) : undefined
+        mismatch(false, undefined, detail, !options?.hydration?.recoverMismatch)
+        if (options?.hydration?.interrupted) return
+      }
       node.remove()
     }
   }
 }
-function mismatch(text = false, tag?: string) {
+function mismatch(text = false, tag?: string, detail?: Difference, completed = false) {
   if (options?.mismatch || options?.hydration?.interrupted || !options?.hydrating) return
   if (options) options.mismatch = true
-  for (const apply of options.hydration?.update ?? []) apply()
   const root = options
-  enqueue('layout', () => notifyMismatch(root, text, tag))
+  if (!completed && options.hydration?.recoverMismatch) {
+    options.hydration.recoverMismatch(() => notifyMismatch(root, text, tag, detail))
+    return
+  }
+  for (const apply of options.hydration?.update ?? []) apply()
+  if (development && completed) notifyMismatch(root, text, tag, detail)
+  else enqueue('layout', () => notifyMismatch(root, text, tag, detail))
 }
-function notifyMismatch(root: Owner, text: boolean, tag?: string) {
+function notifyMismatch(root: Owner, text: boolean, tag?: string, diff?: Difference) {
+  if (development && diff) {
+    const message = 'Hydration failed because the server rendered ' + (text ? 'text' : 'HTML') +
+      " didn't match the client. As a result this tree will be regenerated on the client." + diff.detail
+    withStack(diff.stack, () => root.onRecoverableError?.(Error(message), { componentStack: diff.stack }))
+    return
+  }
   root.onRecoverableError?.(
     Error(
       'Hydration failed because the server rendered ' +
@@ -369,7 +436,7 @@ function prepare(parent: Node) {
   pending.set(parent, children.reverse())
   if (options?.hydration) (options.hydration.claimed ??= []).push(parent)
 }
-function claim(parent: Node, name: string, props?: Props) {
+function claim(parent: Node, name: string, props?: Props, value?: string) {
   const nodes = pending?.get(parent)
   if (!nodes || options?.hydration?.interrupted) return
   if (boundaries.get(nodes)?.replace) return
@@ -379,6 +446,14 @@ function claim(parent: Node, name: string, props?: Props) {
     (nodes.at(-1) as Element).localName !== name
   )
     nodes.pop()
+  // Server actions and password managers may insert extra hidden fields.
+  while (nodes.at(-1)?.nodeType === 1) {
+    const field = nodes.at(-1) as Element
+    if (!field.matches('input[type="hidden"]')) break
+    if (name === 'input' && props?.type === 'hidden' &&
+      field.getAttribute('name') === (props.name == null ? null : String(props.name))) break
+    nodes.pop()
+  }
   while (nodes.at(-1)?.nodeType === 8) {
     const comment = nodes.pop()!
     if (comment.nodeValue === '$' && options?.hydration) {
@@ -422,8 +497,14 @@ function claim(parent: Node, name: string, props?: Props) {
     nodes.pop()
   const next = nodes.pop()
   if (next && (next.nodeType === 3 ? '#text' : (next as Element).localName) === name) return next
-  mismatch(false, name === '#text' ? undefined : name)
-  if (next && !isPersistent(next) && !(next.nodeType === 1 && (next as Element).matches('style,script')))
+  const tag = name === '#text' ? undefined : name
+  const difference = development && !options?.mismatch
+    ? diff?.mismatch(parent, current, tag, tag ? clientTag(tag, props) : value, next ? [next] : [])
+    : undefined
+  // Document singletons reconcile text via their list of host children.
+  const text = !tag && !next && !parent.childNodes.length && !isSingleton(parent) && parent !== options?.container
+  mismatch(text, tag, difference)
+  if (!options?.hydration?.interrupted && next && !isPersistent(next) && !(next.nodeType === 1 && (next as Element).matches('style,script')))
     remove(next)
 }
 export function clear(parent: Element) {
@@ -473,6 +554,31 @@ export function insert(parent: Node, node: Node, before?: Node) {
   }
   place(parent, node, before ?? null)
 }
+let warnedScript = false
+function inertScript(doc: Document, type: unknown) {
+  // Script nodes created by the fragment parser are already started.
+  const container = doc.createElement('div')
+  container.innerHTML = '<script></script>'
+  const script = container.removeChild(container.firstChild!)
+  if (development && !warnedScript && (type == null || type === '' || type === 'module' || /^(text|application)\/(java|ecma)script$/i.test(String(type)))) {
+    warnedScript = true
+    console.error('Encountered a script tag while rendering React component. Scripts inside React components are never executed when rendering on the client. Consider using template tag instead (https://developer.mozilla.org/en-US/docs/Web/HTML/Element/template).\n    at script' +
+      (current?.name ? '\n    at ' + current.name : ''))
+  }
+  return script
+}
+let unknownTags: Set<string> | undefined
+function checkTag(tag: string, node: Node) {
+  let stack = '\n    at ' + tag
+  for (let s = current; s; s = s.parent)
+    if (s.name && s.name !== 'StrictMode') stack += '\n    at ' + s.name
+  if (tag !== tag.toLowerCase())
+    console.error('<' + tag + ' /> is using incorrect casing. Use PascalCase for React components, or lowercase for HTML elements.' + stack)
+  if (node.constructor.name === 'HTMLUnknownElement' && !unknownTags?.has(tag) && !['dialog', 'webview'].includes(tag)) {
+    ;(unknownTags ??= new Set()).add(tag)
+    console.error('The tag <' + tag + '> is unrecognized in this browser. If you meant to render a React component, start its name with an uppercase letter.' + stack)
+  }
+}
 export function element(tag: string, parent: Node, props: Props, before?: Node) {
   const is = props.is
   const doc = parent.ownerDocument ?? (parent as Document)
@@ -481,6 +587,9 @@ export function element(tag: string, parent: Node, props: Props, before?: Node) 
     tag === 'svg' ||
     (ns === 'http://www.w3.org/2000/svg' && (parent as Element).localName !== 'foreignObject')
   const math = tag === 'math' || ns === 'http://www.w3.org/1998/Math/MathML'
+  if (development && !svg && !math) checkNesting(parent, tag, props, current)
+  if (development && !svg && !math && tag === 'link' && props.href && (props.onLoad || props.onError))
+    checkStylesheet(tag, props, (parent as Element).localName)
   const special = !svg && !math && specialElement(doc, parent, tag, props, !!pending)
   if (special) {
     if (tag === 'html' || tag === 'body') {
@@ -506,6 +615,11 @@ export function element(tag: string, parent: Node, props: Props, before?: Node) 
       if (i >= 0) nodes!.splice(i, 1)
       if (special.parentNode && !pending.has(special)) prepare(special)
     }
+    if (development && pending && !isSingleton(special)) diff?.resource(parent, tag, current)
+    if (development && isSingleton(special) && (parent.nodeType === 9 || (parent as Element).localName === 'html')) {
+      recordHost(special, parent, tag, props, current)
+      if (pending && options?.hydrating) diff?.claim(special, props, current)
+    }
     registerHost(special, parent)
     return special
   }
@@ -516,9 +630,12 @@ export function element(tag: string, parent: Node, props: Props, before?: Node) 
       ? doc.createElementNS('http://www.w3.org/2000/svg', tag)
       : math
         ? doc.createElementNS('http://www.w3.org/1998/Math/MathML', tag)
+        : tag === 'script' ? inertScript(doc, props.type)
         : typeof is === 'string'
           ? doc.createElement(tag, { is })
           : doc.createElement(tag))
+  if (development && !existing && !svg && !math && !tag.includes('-') && !is) checkTag(tag, node)
+  if (development) recordHost(node, parent, tag, props, current)
   registerHost(node, parent)
   if (tag === 'img' && !existing && !svg && !math) mountImage(node as HTMLImageElement)
   if (!existing && props.autoFocus && /^(input|button|textarea|select)$/.test(tag))
@@ -526,6 +643,7 @@ export function element(tag: string, parent: Node, props: Props, before?: Node) 
       if (node.parentNode) (node as HTMLElement).focus()
     })
   if (existing) {
+    if (development) diff?.claim(node as Element, props, current)
     if (tag === 'form') {
       for (const field of (node as Element).querySelectorAll('input[type="hidden"][data-rebit-field]'))
         field.remove()
@@ -542,9 +660,10 @@ export function element(tag: string, parent: Node, props: Props, before?: Node) 
   return node
 }
 export function textNode(value: string, parent: Node) {
+  if (development && value) checkNesting(parent, '#text', {}, current, value)
   const suppress = pending && suppressedText.has(parent)
   if (suppress && suppressedText.get(parent) && !pending?.get(parent)?.length) return marker(parent)
-  const existing = pending && value && claim(contentParent(parent), '#text')
+  const existing = pending && value && claim(contentParent(parent), '#text', undefined, value)
   if (existing) {
     if ((parent as Element).localName === 'title' && isHeadNode(parent)) {
       existing.nodeValue = value
@@ -555,8 +674,8 @@ export function textNode(value: string, parent: Node) {
       existing.nodeValue !== value &&
       existing.nodeValue !== value.replace(/\r\n?/g, '\n').replace(/[\u0000\uFFFD]/g, '')
     ) {
-      mismatch(true)
-      existing.nodeValue = value
+      mismatch(true, undefined, development ? diff?.mismatch(parent, current, undefined, value, [existing]) : undefined)
+      if (!options?.hydration?.interrupted) existing.nodeValue = value
     }
     return existing
   }

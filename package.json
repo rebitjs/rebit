@@ -1,6 +1,6 @@
 {
   "name": "rebitjs",
-  "version": "0.1.1",
+  "version": "0.2.0",
   "license": "MIT",
   "type": "module",
   "types": "./index.d.ts",
@@ -11,16 +11,24 @@
   },
   "files": [
     "dist",
+    "COMPATIBILITY.md",
     "index.d.ts",
     "react-types.d.ts",
     "compiler"
   ],
   "exports": {
-    ".": { "types": "./index.d.ts", "default": "./dist/index.js" },
+    ".": {
+      "types": "./index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./refresh": "./dist/refresh.js",
     "./client": "./dist/client.js",
-    "./jsx-runtime": "./dist/jsx-runtime.js",
+    "./profiling": "./dist/profiling.js",
+    "./jsx-runtime": "./dist/jsx-public.js",
     "./jsx-dev-runtime": "./dist/jsx-dev-runtime.js",
-    "./react-types": { "types": "./react-types.d.ts" },
+    "./react-types": {
+      "types": "./react-types.d.ts"
+    },
     "./signals": "./dist/signals.js",
     "./compiler": {
       "types": "./compiler/index.d.mts",
@@ -29,10 +37,21 @@
     "./template": "./dist/template.js",
     "./dom": "./dist/dom.js",
     "./react-server": "./dist/react-server.js",
-    "./server": "./dist/server.js",
+    "./server.browser": "./dist/server-browser.js",
+    "./server.bun": "./dist/server-bun.js",
+    "./server.node": "./dist/server-node.js",
+    "./server": {
+      "browser": "./dist/server-browser.js",
+      "default": "./dist/server-node.js"
+    },
     "./test-utils": "./dist/test-utils.js",
     "./compiler-runtime": "./dist/compiler-runtime.js",
-    "./static": "./dist/static.js"
+    "./static.browser": "./dist/static-browser.js",
+    "./static.node": "./dist/static.js",
+    "./static": {
+      "browser": "./dist/static-browser.js",
+      "default": "./dist/static.js"
+    }
   },
   "scripts": {
     "build": "moon build --release --target wasm-gc && tsc -p tsconfig.build.json && node scripts/optimize-wasm.mjs",
@@ -40,6 +59,10 @@
     "dev": "vite",
     "dev:compiled": "vite --mode compiled",
     "test": "bun run build && moon test --target wasm-gc && tsc --noEmit && tsc -p tsconfig.react.json && node tests/compiler.mjs && node tests/signal-imports.mjs && node tests/stability.mjs && node tests/browser.mjs && node tests/compat.mjs && node tests/streaming.mjs && node tests/recovery.mjs",
+    "test:integration": "node tests/public-api.mjs && node tests/lifecycle.mjs && node tests/interruption.mjs && node tests/scheduling.mjs && NODE_ENV=production node tests/scheduling.mjs && NODE_ENV=production node --expose-gc tests/retention.mjs && NODE_ENV=production node tests/public-api.mjs && node tests/vite-ssr.mjs && node tests/installed.mjs && node tests/refresh.mjs && node tests/ecosystem.mjs && NODE_ENV=development node tests/ecosystem.mjs --testing-library",
+    "test:engines": "REBIT_BROWSER=firefox node tests/compat.mjs && REBIT_BROWSER=firefox node tests/vite-ssr.mjs && REBIT_BROWSER=webkit node tests/compat.mjs && REBIT_BROWSER=webkit node tests/vite-ssr.mjs",
+    "test:release": "bun run test && bun run test:integration && bun run test:engines && bun run test:react:web && node tests/upstream/gaps.mjs && bun run test:react:dev && node tests/upstream/gaps.mjs --development",
+    "test:react:dev": "REBIT_DEV=1 bun run test:react:web",
     "test:smoke": "bun run build && node tests/browser.mjs --smoke",
     "test:report": "node tests/report.mjs",
     "test:solid": "node tests/solid.mjs",
@@ -70,18 +93,30 @@
     "test:react:jest": "node --experimental-vm-modules --stack-size=768 node_modules/jest/bin/jest.js --ci --silent --runInBand --config tests/upstream/jest.config.cjs"
   },
   "dependencies": {
-    "@babel/core": "8.1.8"
+    "@babel/core": "8.1.8",
+    "@rollup/plugin-commonjs": "29.1.2"
   },
   "devDependencies": {
     "@babel/plugin-transform-flow-strip-types": "8.1.5",
     "@babel/plugin-transform-react-jsx": "8.1.5",
+    "@babel/plugin-transform-react-jsx-development": "8.1.5",
+    "@emotion/react": "11.14.0",
+    "@emotion/styled": "11.14.1",
     "@fontsource-variable/figtree": "5.3.1",
     "@fontsource/ibm-plex-mono": "5.3.2",
     "@fontsource/jersey-15": "5.3.1",
+    "@mui/material": "9.6.0",
     "@preact/signals": "2.12.0",
+    "@radix-ui/react-dialog": "1.3.5",
+    "@reduxjs/toolkit": "2.16.0",
     "@solidjs/vite-plugin": "3.0.1",
     "@solidjs/web": "2.0.5",
     "@sveltejs/vite-plugin-svelte": "7.3.3",
+    "@tanstack/react-query": "5.108.7",
+    "@tanstack/react-table": "9.3.1",
+    "@tanstack/react-virtual": "3.15.3",
+    "@testing-library/dom": "10.4.2",
+    "@testing-library/react": "16.3.3",
     "@types/node": "26.6.12",
     "@types/react": "19.3.4",
     "@types/react-dom": "19.3.0",
@@ -94,12 +129,17 @@
     "immutable": "5.2.1",
     "jest": "30.5.2",
     "jest-environment-jsdom": "30.5.2",
+    "jsdom": "26.1.0",
+    "motion": "15.0.3",
     "playwright-core": "1.66.0",
     "preact": "11.3.0",
     "prop-types": "15.8.1",
     "react": "19.3.1",
     "react-dom": "19.3.1",
+    "react-hook-form": "7.93.0",
     "react-lifecycles-compat": "3.0.4",
+    "react-redux": "9.3.1",
+    "react-router": "8.5.5",
     "scheduler": "0.28.0",
     "solid-js": "2.0.5",
     "svelte": "5.61.1",
@@ -107,6 +147,7 @@
     "use-sync-external-store": "1.7.0",
     "vite": "8.4.4",
     "vue": "3.5.47",
-    "web-streams-polyfill": "4.5.1"
+    "web-streams-polyfill": "4.5.1",
+    "zustand": "5.1.0"
   }
 }

@@ -1,4 +1,5 @@
-import { enqueue, attach, current, scope, slot, type Ref, type Scope } from './lifecycle.js'
+import { development } from './development.js'
+import { replayMount, enqueue, attach, current, scope, slot, type Ref, type Scope } from './lifecycle.js'
 import { hidden, observe, portalTargets } from './visibility.js'
 import { isMarker, nextSibling } from './markers.js'
 import type { Props } from './jsx-runtime.js'
@@ -38,12 +39,22 @@ export class FragmentInstance {
   }
   update(ref: Ref<FragmentInstance>) {
     if (ref === this.ref) return
+    const mounting = this.ref === undefined
     this.detach?.()
     this.ref = ref
     this.detach = undefined
     if (ref)
       enqueue('layout', () => {
-        if (!this.owner.disposed && this.ref === ref) this.detach = attach(ref, this)
+        const mount = () => {
+          if (!this.owner.disposed && this.ref === ref) this.detach = attach(ref, this)
+        }
+        mount()
+        if (development && mounting && this.owner.replayMount)
+          replayMount('ref', () => {
+            if (this.ref !== ref) return
+            this.detach?.()
+            this.detach = undefined
+          }, mount)
       })
   }
   disconnect() {
@@ -160,11 +171,16 @@ export class FragmentInstance {
   }
   observeUsing(observer: Observer) {
     if (this.observers.has(observer)) return
+    if (development && this.nodes.size && [...this.nodes].every(node => node.nodeType === 3))
+      console.error('observeUsing() was called on a FragmentInstance with only text children. Observers do not work on text nodes.')
     this.observers.add(observer)
     for (const node of this.nodes) if (node.nodeType === 1) observer.observe(node as Element)
   }
   unobserveUsing(observer: Observer) {
-    if (!this.observers.delete(observer)) return
+    if (!this.observers.delete(observer)) {
+      if (development && !this.owner.disposed) console.error('You are calling unobserveUsing() with an observer that is not being observed with this fragment instance. First attach the observer with observeUsing()')
+      return
+    }
     if ('thresholds' in observer) for (const node of this.exiting) observer.unobserve(node)
     for (const node of this.nodes) if (node.nodeType === 1) observer.unobserve(node as Element)
   }
@@ -213,6 +229,8 @@ export class FragmentInstance {
       const prev = next ? next.previousSibling : parent.lastChild
       target = (alignToTop ? (next ?? prev) : (prev ?? next)) ?? (parent as ShadowRoot).host ?? parent
     }
+    if (development && target.nodeType === 11 && !target.isConnected)
+      console.warn('You are attempting to scroll a FragmentInstance that is only mounted inside a detached DocumentFragment. No scroll was performed.')
     if (target.nodeType === 3) {
       const rect = range(target).getBoundingClientRect()
       const view = target.ownerDocument!.defaultView!

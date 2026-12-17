@@ -1,12 +1,23 @@
+import { development } from './development.js'
 import { asArray, iteratorFor, invalidChild, lazyType } from './children.js'
 import { use } from './hooks.js'
 import { isThenable } from './lifecycle.js'
-import { Fragment, elementSymbol, jsx, type Child, type VNode, type Props } from './jsx-runtime.js'
+import { Fragment, elementSymbol, makeElement, type Child, type VNode, type Props } from './jsx-runtime.js'
 
+let warnedTransform = false
 export function createElement(type: VNode['type'], props?: Props | null, ...children: Child[]): VNode {
+  if (development && !warnedTransform && props && Object.hasOwn(props, '__self') && !Object.hasOwn(props, 'key')) {
+    warnedTransform = true
+    console.warn('Your app (or one of its dependencies) is using an outdated JSX transform. Update to the modern JSX transform for faster performance: https://react.dev/link/new-jsx-transform')
+  }
   const next = { ...props }
+  delete next.__self
+  delete next.__source
+  if (development && children.length > 1) Object.freeze(children)
   if (children.length) next.children = children.length === 1 ? children[0] : children
-  return jsx(type, next)
+  const defaults = (type as any)?.defaultProps
+  if (defaults) for (const name in defaults) if (next[name] === undefined) next[name] = defaults[name]
+  return makeElement(type, next, undefined, children.length > 1)
 }
 export function isValidElement(v: any): v is VNode {
   return v != null && (v.$$typeof === elementSymbol || typeof v.type?.unpack === 'function')
@@ -16,13 +27,17 @@ export function unpack(v: any): any {
   return v
 }
 export function cloneElement(element: VNode, props?: Props | null, ...children: Child[]): VNode {
-  if (!isValidElement(element))
-    throw TypeError('The argument must be a React element, but you passed ' + element + '.')
+  if (element == null)
+    throw Error('The argument must be a React element, but you passed ' + element + '.')
   const original = unpack(element)
-  const next = { ...original.props, ...props }
-  if (props?.ref === undefined && original.props.ref !== undefined) next.ref = original.props.ref
+  const next = { ...original.props }
+  if (props) for (const key of Object.keys(props)) {
+    if (key !== '__source' && key !== '__self' && !(key === 'ref' && props[key] === undefined))
+      next[key] = props[key]
+  }
   if (children.length) next.children = children.length === 1 ? children[0] : children
-  return jsx(original.type, next, original.key ?? undefined)
+  return makeElement(original.type, next, original.key ?? undefined, children.length > 1, false,
+    development && props?.ref === undefined ? original._owner : undefined, true)
 }
 function escapeKey(key: string) {
   return '$' + key.replace(/=/g, '=0').replace(/:/g, '=2')
@@ -64,11 +79,19 @@ function map<C, T>(children: C, fn: (child: any, index: number) => T, thisArg?: 
           !Array.isArray(mapped) && value.key != null && value.key !== child?.key
             ? value.key.replace(/\/+/g, '$&/') + '/'
             : ''
-        value = { ...value, key: prefix + key }
+        if (development && (value as any)._store) {
+          const clone = makeElement(value.type, value.props, prefix + key, false, false, (value as any)._owner, true)
+          ;(clone as any)._store.validated = (value as any)._store.validated
+          // A generated traversal key does not absolve the source list of
+          // supplying a stable key. Preserve the deferred warning on clones.
+          if (child?._store && !child._store.validated && child.key == null && child !== children)
+            (clone as any)._store.validated = 2
+          value = clone
+        } else value = { ...value, key: prefix + key }
       }
       result.push(value)
     }
-    if (Array.isArray(mapped)) visit(mapped, (value, key) => append(value, path + '/' + key))
+    if (Array.isArray(mapped)) visit(mapped, (value, key) => append(value, path.replace(/\/+/g, '$&/') + '/' + key))
     else append(mapped, path)
   })
   return result
@@ -85,7 +108,7 @@ export const Children = {
     return count
   },
   only(child: unknown) {
-    if (!isValidElement(child)) throw Error('Children.only expected a single element')
+    if (!isValidElement(child)) throw Error('React.Children.only expected to receive a single React element child.')
     return child
   },
   toArray(children: unknown): Child[] {

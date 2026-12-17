@@ -4,8 +4,8 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#0d0c1b">
-  <meta name="description" content="Rebit is a drop-in replacement for React. Keep your JSX and hooks, try Signals, and see how fast your browser can render 10,000 rows.">
-  <title>Rebit | A drop-in replacement for React</title>
+  <meta name="description" content="Rebit is a drop-in replacement for React 19.3.1 web apps built with Vite. Keep your JSX, hooks, and TypeScript, with support for server rendering and hydration.">
+  <title>Rebit | A drop-in replacement for React 19.3.1</title>
   <link rel="icon" href="/site/rabbit.svg">
   <link rel="stylesheet" href="/site/style.css">
 </head>
@@ -34,7 +34,7 @@
     <canvas id="sky" aria-hidden="true"></canvas>
     <header class="wrap">
       <a class="brand" href="#top"><img src="/site/rabbit.svg" alt="" width="32" height="32">Rebit</a>
-      <span class="version">v0.1.1</span>
+      <span class="version">v0.2.0</span>
       <a class="github-link" href="https://github.com/rebitjs/rebit" aria-label="GitHub" title="Rebit on GitHub"></a>
       <nav id="navigation" aria-label="Main">
         <a href="#why">Why Rebit</a>
@@ -48,13 +48,13 @@
     </header>
     <div class="hero-content wrap">
       <h1><img src="/site/wordmark.svg" alt="Rebit" width="469" height="182"></h1>
-      <p class="tagline">A drop-in replacement for React.</p>
+      <p class="tagline">A drop-in replacement for React 19.3.1 web apps.</p>
       <p class="summary">Keep your JSX and hooks. Add fine&#8209;grained signals and a WebAssembly core built with MoonBit.</p>
       <div class="actions">
         <a class="button primary" href="#start">Get started <svg class="icon"><use href="#arrow"/></svg></a>
         <a class="button" href="#benchmarks"><svg class="icon"><use href="#play"/></svg>Run benchmarks</a>
       </div>
-      <a class="test-link" href="#react-tests"><svg class="icon"><use href="#tick"/></svg><span id="passed-tests"></span> React web tests passed <svg class="icon"><use href="#arrow"/></svg></a>
+      <a class="test-link" href="#react-tests"><svg class="icon"><use href="#tick"/></svg><span id="passed-tests"></span> React web tests passed in production <svg class="icon"><use href="#arrow"/></svg></a>
     </div>
     <button id="motion" aria-label="Pause landscape animation">
       <svg class="icon" viewBox="0 0 8 9"><path d="M0 0h3v9H0zm5 0h3v9H5z"/></svg><svg class="icon"><use href="#play"/></svg>
@@ -85,7 +85,7 @@
           The numbers on the left count <a href="./results/overview/npm-search.json" download="npm-search.json">npm search matches</a> on <time id="npm-date"></time>.
           Common words like “solid” also match unrelated packages.
           <span>Preact has <span id="preact-hits"></span> direct matches. Its <code>compat</code> layer also runs many React packages, so it gets its own row.</span>
-          <span>* Rebit shares React’s row because it targets React packages. Rebit supports a subset of them today.</span>
+          <span>* Rebit shares React’s row because it targets React packages. See <a href="#react-tests">the compatibility results</a> for the tested libraries and environments.</span>
         </figcaption>
       </figure>
     </section>
@@ -184,6 +184,7 @@
             </div>
             <div class="notes">
               <p id="method"></p>
+              <p>Published timings predate Rebit 0.2.0. See the <a href="https://github.com/rebitjs/rebit/blob/main/COMPATIBILITY.md#performance">0.2.0 performance comparison</a>.</p>
               <p id="check" hidden></p>
             </div>
           </div>
@@ -209,14 +210,18 @@
     <section id="react-tests" class="wrap split">
       <div>
         <h2><svg aria-hidden="true"><use href="#tick"/></svg>React test results</h2>
-        <p>We use React’s own web tests to catch differences in how Rebit behaves. These results come from React <span id="audit-version"></span> in production mode.</p>
-        <div id="audit-web" aria-live="polite"></div>
+        <p>Rebit runs the React <span id="audit-version"></span> web tests in development and production. The release also checks Vite and Node server rendering, streaming, hydration, TypeScript, and ten library groups on WasmGC-capable runtimes.</p>
+        <h4>Production</h4>
+        <div id="audit-web" class="audit-total" aria-live="polite"></div>
+        <h4>Development</h4>
+        <div id="audit-development" class="audit-total" aria-live="polite"></div>
         <p id="audit-note"></p>
-        <a class="text-link" id="audit-download" download="rebit-react-tests.md">Download the test report <svg class="icon down"><use href="#arrow"/></svg></a>
+        <a class="text-link" href="https://github.com/rebitjs/rebit/blob/main/COMPATIBILITY.md">View compatibility and limitations <svg class="icon"><use href="#arrow"/></svg></a>
+        <a class="text-link" id="audit-download" download="rebit-react-tests.md">Download the production audit <svg class="icon down"><use href="#arrow"/></svg></a>
       </div>
       <div class="panel test-panel">
         <div class="toolbar">
-          <h3>Inside the test suite</h3>
+          <h3>Production test groups</h3>
           <div class="switch" role="group" aria-label="Count results by">
             <button type="button" value="tests" aria-pressed="true">Tests</button>
             <button type="button" value="suites" aria-pressed="false">Suites</button>
@@ -241,7 +246,7 @@
       </div>
       <div>
         <h3>Upgrading from React?</h3>
-        <p>Add <code>rebit()</code> to Vite and restart it. For separate TypeScript projects, append <code>"rebitjs"</code> to your app’s types.</p>
+        <p>Replace your React JSX plugin with <code>rebit()</code> and restart Vite. Keep your React imports and TypeScript types. If you use Rebit signals and your app has a separate TypeScript project, append <code>"rebitjs"</code> to its types.</p>
         <div class="panel example">
           <div class="file"><span><svg aria-hidden="true" viewBox="0 0 20 20"><path fill="#ae89ff" d="M0 3l10 2 10-2-10 17z"/><path fill="#ffda54" d="M8 1l6-1-3 7 3-1-7 11 2-8-3 1z"/></svg>vite.config.mjs</span></div>
           <pre><code><b>import</b> rebit <b>from</b> <i>'rebitjs/compiler'</i>
