@@ -4,6 +4,10 @@
   "type": "module",
   "types": "./index.d.ts",
   "description": "Experimental React-style DOM renderer and signals in MoonBit / WasmGC",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/rebitjs/rebit.git"
+  },
   "files": [
     "dist",
     "index.d.ts",
