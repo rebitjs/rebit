@@ -142,8 +142,19 @@ try {
   if (dev) assert.equal((await page.request.get(url+'docs')).url(),docs)
   const homeLinks = await page.locator('a:not([download])').evaluateAll(links => links.map(a=>a.href))
   const github = 'https://github.com/rebitjs/rebit'
-  for (const selector of ['header', 'footer'])
-    assert.equal(await page.locator(selector).getByRole('link',{name:'GitHub'}).getAttribute('href'),github)
+  const support = 'https://buymeacoffee.com/stagas'
+  for (const selector of ['header', 'footer']) {
+    const region = page.locator(selector)
+    assert.equal(await region.getByRole('link',{name:'GitHub'}).getAttribute('href'),github)
+    const link = region.getByRole('link',{name:'Support Rebit'})
+    assert.equal(await link.getAttribute('href'),support)
+    assert.equal(await link.evaluate(a=>a.previousElementSibling?.href),github)
+  }
+  const supportSection = page.getByRole('region',{name:'Support this project'})
+  const supportButton = supportSection.getByRole('link',{name:'Buy me a coffee'})
+  assert.equal(await supportButton.getAttribute('href'),support)
+  await supportButton.scrollIntoViewIfNeeded()
+  await supportButton.locator('img').evaluate(img=>img.decode())
   const license = await page.locator('footer a[href="./LICENSE.txt"]').evaluate(a=>a.href)
   assert.equal(license,url+'LICENSE.txt')
   assert.equal(await (await page.request.get(license)).text(),await readFile('LICENSE','utf8'))
@@ -377,7 +388,7 @@ try {
   assert.ok(homeLinks.includes(compatibility + '#performance'))
   for (const href of [...homeLinks, ...docLinks]) {
     const [path,id] = href.split('#')
-    if (path === npmPackage || path === github || path === license || path.startsWith('https://react.dev/')) continue
+    if (path === npmPackage || path === github || path === support || path === license || path.startsWith('https://react.dev/')) continue
     if (path === compatibility && (!id || id === 'performance')) continue
     assert.ok(path === url || path === docs,href)
     if (id) assert.ok((path === url ? homeIds : docIds).includes(id),href)

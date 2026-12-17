@@ -31,7 +31,11 @@ try {
   for (const templates of [false, true]) {
     await writeFile(dir + '/counter.jsx', pageCode('before'))
     const server = await createServer({ configFile: false, plugins: [rebit({ templates })],
-      optimizeDeps: { noDiscovery: true }, server: { host: '127.0.0.1', port: 0 } })
+      optimizeDeps: { noDiscovery: true }, server: {
+        host: '127.0.0.1', port: 0,
+        // Let each write settle before HMR so the watcher delivers both rapid edits.
+        watch: { awaitWriteFinish: { stabilityThreshold: 50, pollInterval: 10 } },
+      } })
     const page = await browser.newPage()
     page.setDefaultTimeout(10000)
     page.on('pageerror', e => console.error(e))

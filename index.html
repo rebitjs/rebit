@@ -4,8 +4,8 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#0d0c1b">
-  <meta name="description" content="Rebit is a drop-in replacement for React 19.3.1 web apps built with Vite. Keep your JSX, hooks, and TypeScript, with support for server rendering and hydration.">
-  <title>Rebit | A drop-in replacement for React 19.3.1</title>
+  <meta name="description" content="Rebit is a drop-in replacement for React. Keep your JSX, hooks, and TypeScript, with support for server rendering and hydration.">
+  <title>Rebit | A drop-in replacement for React</title>
   <link rel="icon" href="/site/rabbit.svg">
   <link rel="stylesheet" href="/site/style.css">
 </head>
@@ -36,6 +36,7 @@
       <a class="brand" href="#top"><img src="/site/rabbit.svg" alt="" width="32" height="32">Rebit</a>
       <span class="version">v0.2.0</span>
       <a class="github-link" href="https://github.com/rebitjs/rebit" aria-label="GitHub" title="Rebit on GitHub"></a>
+      <a class="support-link" href="https://buymeacoffee.com/stagas" aria-label="Support Rebit" title="Buy Me a Coffee"></a>
       <nav id="navigation" aria-label="Main">
         <a href="#why">Why Rebit</a>
         <a href="#syntax">Syntax</a>
@@ -48,13 +49,13 @@
     </header>
     <div class="hero-content wrap">
       <h1><img src="/site/wordmark.svg" alt="Rebit" width="469" height="182"></h1>
-      <p class="tagline">A drop-in replacement for React 19.3.1 web apps.</p>
+      <p class="tagline">A drop-in replacement for React.</p>
       <p class="summary">Keep your JSX and hooks. Add fine&#8209;grained signals and a WebAssembly core built with MoonBit.</p>
       <div class="actions">
         <a class="button primary" href="#start">Get started <svg class="icon"><use href="#arrow"/></svg></a>
         <a class="button" href="#benchmarks"><svg class="icon"><use href="#play"/></svg>Run benchmarks</a>
       </div>
-      <a class="test-link" href="#react-tests"><svg class="icon"><use href="#tick"/></svg><span id="passed-tests"></span> React web tests passed in production <svg class="icon"><use href="#arrow"/></svg></a>
+      <a class="test-link" href="#react-tests"><svg class="icon"><use href="#tick"/></svg><span id="passed-tests"></span> React tests passing <svg class="icon"><use href="#arrow"/></svg></a>
     </div>
     <button id="motion" aria-label="Pause landscape animation">
       <svg class="icon" viewBox="0 0 8 9"><path d="M0 0h3v9H0zm5 0h3v9H5z"/></svg><svg class="icon"><use href="#play"/></svg>
@@ -263,6 +264,10 @@
         </div>
       </div>
     </section>
+    <section class="wrap" id="support" aria-labelledby="support-title">
+      <h2 id="support-title">Support this project</h2>
+      <a href="https://buymeacoffee.com/stagas" target="_blank"><img src="https://cdn.buymeacoffee.com/buttons/v2/default-yellow.png" alt="Buy Me A Coffee" style="height: 60px !important;width: 224px !important;"></a>
+    </section>
   </main>
   <footer>
     <div class="wrap footer-grid">
@@ -271,6 +276,7 @@
         <p>Built with MoonBit and WebAssembly.</p>
         <div class="footer-license">
           <a class="github-link" href="https://github.com/rebitjs/rebit" aria-label="GitHub" title="Rebit on GitHub"></a>
+          <a class="support-link" href="https://buymeacoffee.com/stagas" aria-label="Support Rebit" title="Buy Me a Coffee"></a>
           <span>© 2026 stagas · <a href="./LICENSE.txt">MIT License</a></span>
         </div>
       </div>
