@@ -12,7 +12,7 @@ const entries = {
   compiler: [...react, 'react/compiler-runtime'],
   compat: ['preact/compat', 'preact/compat/client', 'preact/compat/jsx-runtime'],
   preact: ['preact', 'preact/compat', 'preact/jsx-runtime', '@preact/signals'],
-  solid: ['solid-js', 'solid-js/web'],
+  solid: ['solid-js', '@solidjs/web'],
   vue: ['vue'],
   svelte: ['svelte', 'svelte/internal/client'],
 }

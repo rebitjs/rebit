@@ -1,6 +1,6 @@
-/** @jsxImportSource solid-js */
-import { batch, createMemo, createSignal, For, type Accessor } from 'solid-js'
-import { render } from 'solid-js/web'
+/** @jsxImportSource @solidjs/web */
+import { createMemo, createSignal, For, type Accessor } from 'solid-js'
+import { render } from '@solidjs/web'
 import { buttons, commands, derive, rows, swapped, type Command } from './model'
 
 function makeRows(start: number, count: number) {
@@ -51,14 +51,14 @@ export function mount(target: HTMLElement) {
   const buildCells = () => derived()
     ? Array.from({ length: 1000 }, (_,i) => createMemo(() => derive(seed(), i))) : cells()
   return render(() => <>
-    <nav><For each={buttons}>{id => <button id={id} onClick={() => batch(() => action(id))}>{commands[id]}</button>}</For></nav>
+    <nav><For each={buttons}>{id => <button id={id} onClick={() => action(id)}>{commands[id]}</button>}</For></nav>
     <table><tbody><For each={data()}>{row => <tr data-id={row.id} class={row.cls()}>
       <td>{row.id}</td>
-      <td><button class="label" onClick={() => batch(() => {
+      <td><button class="label" onClick={() => {
         selected?.setClass('')
         selected = row
         row.setClass('selected')
-      })}>{row.text()}</button></td>
+      }}>{row.text()}</button></td>
       <td><button class="remove" onClick={() => {
         if (selected === row) selected = undefined
         setData(data().filter(r => r !== row))

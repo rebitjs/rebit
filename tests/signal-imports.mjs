@@ -32,7 +32,7 @@ const paths = await Promise.all(files.map(async (source,i) => {
   return file
 }))
 function typecheck(types, ...extra) {
-  execFileSync(process.execPath, ['../../node_modules/typescript/bin/tsc','--noEmit','--strict',
+  execFileSync(process.execPath, ['../../node_modules/typescript/bin/tsc','--ignoreConfig','--noEmit','--strict',
     '--module','esnext','--moduleResolution','bundler','--target','es2022','--jsx','react-jsx',
     '--types',types,...paths,...extra],{cwd,stdio:'inherit'})
 }

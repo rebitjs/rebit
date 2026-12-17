@@ -211,7 +211,8 @@ footer a:hover { color: var(--mint) }
 footer { border-top: 1px solid var(--line); background: #100f20; font-size: 15px }
 .footer-grid { display: grid; grid-template-columns: 2fr 1fr 1.24fr auto; gap: 32px; padding-top: clamp(40px,5vw,76px); align-items: start }
 .footer-brand img { display: block }
-.footer-brand a { display: inline-block }
+.footer-brand > a { display: inline-block }
+.footer-license { display: flex; align-items: center; gap: 4px; margin: 4px 0 0 -8px; color: var(--sub) }
 .footer-brand p { color: var(--sub); margin-top: 10px; text-wrap: balance }
 footer nav { display: grid; justify-items: start; gap: 9px }
 footer h3 { font-size: 28px; margin-bottom: 7px }

@@ -65,12 +65,14 @@ Each build uses its library’s own reactive API.
 
 ## Development
 
-Install [MoonBit](https://www.moonbitlang.com/download/), [Bun](https://bun.sh/), Node.js 22.12+ and Chrome. Run these commands from the repository root.
+Install [MoonBit](https://www.moonbitlang.com/download/), [Bun](https://bun.sh/), Node.js (22.x from 22.18 or 24.11+) and Chrome. Run these commands from the repository root.
 
 ```sh
 bun install --frozen-lockfile
 bun run dev
 ```
+
+Open [`/example/`](./example/main.tsx) at the local URL Vite prints for a todo app that uses `useState` for tasks and filters and `useSignal` for the text input.
 
 Open `/tests/demo.html` at the local URL Vite prints to try hooks and signals side by side. Run `bun run build` to build the library or `bun run test` to build and run the test suite.
 

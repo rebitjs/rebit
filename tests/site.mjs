@@ -137,10 +137,13 @@ try {
   assert.equal(await page.textContent('#passed-tests'), (audit.web.asserted + audit.web.unasserted).toLocaleString('en-US'))
   assert.equal(await page.getAttribute('.test-link','href'), '#react-tests')
   if (!dev) assert.deepEqual((await readdir('site-dist',{recursive:true})).filter(file=>file.endsWith('.html')).sort(),
-    ['index.html','docs/index.html', ...Object.keys(builds).map(id=>'runners/'+id+'.html')].sort())
+    ['index.html','docs/index.html','example/index.html', ...Object.keys(builds).map(id=>'runners/'+id+'.html')].sort())
   const docs = url+'docs/'
   if (dev) assert.equal((await page.request.get(url+'docs')).url(),docs)
   const homeLinks = await page.locator('a:not([download])').evaluateAll(links => links.map(a=>a.href))
+  const github = 'https://github.com/rebitjs/rebit'
+  for (const selector of ['header', 'footer'])
+    assert.equal(await page.locator(selector).getByRole('link',{name:'GitHub'}).getAttribute('href'),github)
   const license = await page.locator('footer a[href="./LICENSE.txt"]').evaluate(a=>a.href)
   assert.equal(license,url+'LICENSE.txt')
   assert.equal(await (await page.request.get(license)).text(),await readFile('LICENSE','utf8'))
@@ -271,7 +274,7 @@ try {
   assert.deepEqual(Object.keys(sizes).sort(),Object.keys(builds).sort())
   const binary = await readFile('dist/core.wasm')
   for (const [id,build] of Object.entries(sizes)) {
-    assert.ok(build.imports.every(name => /^(rebitjs|react|react-dom|preact|@preact\/signals|solid-js|svelte|vue)(\/|$)/.test(name)))
+    assert.ok(build.imports.every(name => /^(rebitjs|react|react-dom|preact|@preact\/signals|solid-js|@solidjs\/web|svelte|vue)(\/|$)/.test(name)))
     assert.ok(build.js.minified > build.js.gzip && build.js.gzip > 0)
     assert.deepEqual(build.wasm, ['jsx','rebit'].includes(id) ?
       { minified:binary.length, gzip:gzipSync(binary).length } : undefined)
@@ -365,12 +368,13 @@ try {
   await page.waitForURL(docs)
   await page.waitForSelector('#install .copy')
   const docLinks = await page.locator('a:not([download])').evaluateAll(links => links.map(a=>a.href))
+  assert.equal(await page.locator('header').getByRole('link',{name:'GitHub'}).getAttribute('href'),github)
   const docIds = await page.locator('[id]').evaluateAll(nodes=>nodes.map(el=>el.id))
   const npmPackage = 'https://www.npmjs.com/package/rebitjs'
   assert.ok(homeLinks.includes(npmPackage) && docLinks.includes(npmPackage))
   for (const href of [...homeLinks, ...docLinks]) {
     const [path,id] = href.split('#')
-    if (path === npmPackage || path === license || path.startsWith('https://react.dev/')) continue
+    if (path === npmPackage || path === github || path === license || path.startsWith('https://react.dev/')) continue
     assert.ok(path === url || path === docs,href)
     if (id) assert.ok((path === url ? homeIds : docIds).includes(id),href)
   }

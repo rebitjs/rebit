@@ -159,12 +159,12 @@ try {
         mode === 'react'
           ? []
           : [mode === 'react-compiler' && reactCompiler, rebit({ templates: mode === 'compiled' })],
-      esbuild: { jsx: 'automatic', jsxImportSource: 'react' },
+      oxc: { jsx: { runtime: 'automatic', importSource: 'react' } },
       build: {
         outDir,
         target: 'esnext',
         assetsInlineLimit: 0,
-        rollupOptions: { input: resolve('tests/compat-app.tsx') },
+        rolldownOptions: { input: resolve('tests/compat-app.tsx') },
       },
     })
     const chunks = bundle.output.filter(c => c.type === 'chunk')

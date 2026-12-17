@@ -1,6 +1,6 @@
 import { build } from 'vite'
 import { resolve } from 'node:path'
-import solid from 'vite-plugin-solid'
+import solid from '@solidjs/vite-plugin'
 import rebit from 'rebitjs/compiler'
 import { aliases } from '../vite.config.mjs'
 
@@ -32,7 +32,7 @@ export async function buildBench(builds = variants, output = '.bench') {
       root: resolve('bench'), configFile: false, base: './', logLevel: 'error',
       plugins: compiled ? [rebit(compiled === true ? {} : compiled)] : app === 'solid' ? [solid()] : plugins,
       resolve: { alias: [{ find: 'bench-app', replacement: resolve('bench', app.endsWith('.js') ? app : app + '.tsx') }, ...alias] },
-      esbuild: app === 'solid' ? {} : { jsx: 'automatic', jsxImportSource: app === 'signals' ? 'rebitjs' : 'react' },
+      oxc: app === 'solid' ? {} : { jsx: { runtime: 'automatic', importSource: app === 'signals' ? 'rebitjs' : 'react' } },
       build: { target: 'esnext', outDir: resolve(output, id), emptyOutDir: true, assetsInlineLimit: 0 },
     })
   }

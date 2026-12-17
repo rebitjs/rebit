@@ -8,5 +8,5 @@
     "paths": { "react": ["./dist/index.d.ts"], "react-dom": ["./dist/dom.d.ts"], "react-dom/*": ["./dist/*"], "react/*": ["./dist/*"] },
     "skipLibCheck": true
   },
-  "include": ["src", "site", "bench", "tests"]
+  "include": ["src", "site", "example", "bench", "tests"]
 }

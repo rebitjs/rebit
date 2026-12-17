@@ -236,7 +236,7 @@ export default function rebit({ delegateClicks = false, templates: compile = tru
     config() {
       return {
         resolve: { alias: aliases, dedupe: ['rebitjs'] },
-        esbuild: { jsx: 'automatic', jsxImportSource: 'rebitjs' },
+        oxc: { jsx: { runtime: 'automatic', importSource: 'rebitjs' } },
         // Vite prebundles by import name. Keep the aliased loader next to core.wasm.
         optimizeDeps: { exclude: ['rebitjs', 'react', 'react-dom'] },
         build: { target: 'esnext' },

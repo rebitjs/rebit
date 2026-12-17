@@ -32,12 +32,16 @@ header { --gap: clamp(24px, 2.8vw, 44px); height: 88px; position: relative; font
 .brand { font: 400 39px/1 var(--display); gap: 11px }
 .brand img { image-rendering: pixelated }
 .version { margin-left: 14px; color: #c1bdd8; font: 500 12px var(--mono); background: #9281de15; padding: 3px 7px; border-radius: 5px }
-#navigation { gap: var(--gap); margin-left: auto; white-space: nowrap }
+#navigation { gap: var(--gap); margin-left: calc(var(--gap) - 8px); white-space: nowrap }
 #navigation a { color: #e2dff4 }
 #navigation a:hover { color: var(--mint) }
 .docs-link { margin-left: var(--gap); padding: 7px 16px; gap: 9px; border: 1px solid #d5ccff54; background: #e2d8ff0b; border-radius: 8px; font-weight: 650 }
 .docs-link svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linejoin: round }
 .docs-link:hover,.docs-link[aria-current] { border-color: #73ffd18c; color: var(--mint); background: #73ffd10c }
+.github-link { display: grid; place-items: center; width: 40px; height: 40px; flex: none }
+.github-link::before { content: ""; width: 24px; height: 24px; background: currentColor; mask: url('./github.svg') center / contain no-repeat }
+.github-link:hover { color: var(--mint) }
+header .github-link { margin-left: auto }
 #menu { display: none }
 h1,h2,footer h3 { font: 400 clamp(46px,4.4vw,64px)/1 var(--display) }
 h3 { font-size: 24px; font-weight: 650; line-height: 1.3; letter-spacing: -.025em }
@@ -65,6 +69,7 @@ pre strong { font-weight: inherit; color: #80caff }
 #command code { color: var(--text); font-size: 15px }
 @media (max-width: 1100px) {
   .wrap { width: 89% }
+  header { --gap: clamp(18px, 10vw - 72px, 30px) }
   pre { padding: 18px 16px }
 }
 @media (max-width: 900px) {
@@ -77,8 +82,9 @@ pre strong { font-weight: inherit; color: #80caff }
   .brand { font-size: 34px; gap: 9px }
   .brand img { width: 28px; height: 28px }
   .version { margin-left: 10px; font-size: 11px }
-  .docs-link { margin-left: auto; gap: 7px; padding: 6px 12px }
+  .docs-link { margin-left: 4px; gap: 7px; padding: 6px 12px }
   .docs-link svg { width: 16px }
+  #navigation { margin-left: 0 }
   #menu { display: grid; place-items: center; width: 40px; height: 40px; margin: 0 -10px 0 10px }
   #menu .icon { width: 20px; height: 20px }
   #navigation { z-index: 3; display: none; position: absolute; top: 66px; padding: 8px; background: var(--panel); border: 1px solid #383650; border-radius: 10px; width: 100%; gap: 0; align-items: stretch }
@@ -100,7 +106,7 @@ pre strong { font-weight: inherit; color: #80caff }
   #command code { font-size: 12px }
   .terminal { padding-inline: 9px }
 }
-@media (max-width: 360px) {
+@media (max-width: 400px) {
   .version { display: none }
 }
 @media (prefers-reduced-motion: reduce) {

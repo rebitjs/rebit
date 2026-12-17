@@ -1,3 +1,4 @@
+import { testExample } from './example.mjs'
 import { testDemo } from './demo.mjs'
 import rebit from 'rebitjs/compiler'
 import { createServer } from 'vite'
@@ -37,6 +38,7 @@ async function run(compiled, delegateClicks = false) {
       'The stable section must only clone on its initial compiled mount')
     console.log((delegateClicks ? 'Delegated' : compiled ? 'Compiled' : 'Standard') + ' Chrome ' + browser.version() + ' passed ' + checks.length + ' checks')
     await testDemo(page, server.resolvedUrls.local[0])
+    await testExample(page, server.resolvedUrls.local[0])
     assert.equal(errors.length, 0)
     await page.close()
   } finally { await server.close() }

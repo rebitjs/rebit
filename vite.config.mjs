@@ -22,7 +22,7 @@ export default defineConfig(({ command, mode, isPreview }) => {
   return {
     base: command === 'build' ? './' : '/',
     publicDir: '.bench/site-public',
-    build: { rollupOptions: { input: ['index.html', 'docs/index.html'] } },
+    build: { rolldownOptions: { input: ['index.html', 'docs/index.html', 'example/index.html'] } },
     optimizeDeps: { noDiscovery: true },
     plugins: [rebit({ templates: mode === 'compiled' }), {
       name: 'rebit:site',

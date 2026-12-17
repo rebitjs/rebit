@@ -1,0 +1,86 @@
+* { box-sizing: border-box }
+body {
+  margin: 0;
+  background: #e3edff;
+  color: #20201f;
+  font: 500 17px 'Figtree Variable', sans-serif;
+  padding: clamp(24px, 8vh, 96px) 18px;
+}
+main {
+  max-width: 580px;
+  margin: auto;
+  padding: 32px clamp(18px, 5vw, 40px) 20px;
+  background: #fffefa;
+  border: 2px solid;
+  border-radius: 22px;
+  box-shadow: 5px 6px #20201f;
+}
+header { position: relative; margin-bottom: 26px }
+time { font-size: 15px; color: #626263; font-weight: 600 }
+h1 { margin: 5px 0 0; font-size: clamp(38px, 8vw, 52px); letter-spacing: -.05em; line-height: 1.1 }
+img { position: absolute; width: min(25%, 116px); right: 0; top: 50%; transform: translateY(-50%) }
+button, input { color: inherit; font: inherit }
+button {
+  background: transparent;
+  cursor: pointer;
+  border: none;
+  padding: 0;
+  font-weight: 650;
+}
+:focus-visible { outline: 3px solid #4774e9; outline-offset: 3px }
+form, nav, li, label, footer, button { display: flex; align-items: center }
+form { gap: 10px }
+form input, form button { border: 2px solid; border-radius: 10px; height: 50px }
+form input { padding: 0 14px; min-width: 0; flex: 1 }
+form button { background: #ffda54; padding: 0 18px; gap: 6px; font-weight: 750 }
+form button span { font-size: 24px; font-weight: 500 }
+form button:hover { background: #ffc931 }
+form button:active { transform: translateY(2px) }
+nav { margin-top: 20px; gap: 26px; border-bottom: 1px solid #deded8 }
+nav button { padding: 12px 0; font-size: 16px; color: #686865; position: relative }
+nav button[aria-pressed=true], nav button:hover { color: #20201f }
+nav button[aria-pressed=true]::after {
+  content: '';
+  position: absolute;
+  inset: auto 0 -2px;
+  height: 4px;
+  border-radius: 4px;
+  background: currentColor;
+}
+ul { padding: 0; margin: 0 }
+li { border-bottom: 1px solid #e6e5df; gap: 8px }
+label { flex: 1; cursor: pointer; gap: 14px; padding: 18px 0; overflow-wrap: anywhere }
+label input {
+  appearance: none;
+  flex: none;
+  width: 22px;
+  height: 22px;
+  margin: 0;
+  border: 2px solid;
+  border-radius: 7px;
+  cursor: pointer;
+}
+label input:checked { background: #ffda54 }
+label input:checked::after {
+  content: '';
+  display: block;
+  width: 10px;
+  height: 5px;
+  margin: 4px 3px;
+  border: solid;
+  border-width: 0 0 2px 2px;
+  transform: rotate(-45deg);
+}
+:checked + span { text-decoration: line-through; color: #767671 }
+li button { padding: 10px; margin-right: -8px; color: #858581 }
+li button:hover { color: #bf3827 }
+p { text-align: center; padding: 24px }
+footer { justify-content: space-between; padding-top: 14px; color: #626263; font-size: 14px }
+footer button { padding: 8px 0 }
+footer button:enabled:hover { text-decoration: underline }
+footer button:disabled { opacity: .5; cursor: default }
+@media (max-width: 420px) {
+  form button { padding: 0 10px }
+  form input { padding: 0 8px; font-size: 16px }
+  nav { gap: 18px }
+}
