@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process'
-import { readFileSync } from 'node:fs'
+import { copyFileSync, readFileSync } from 'node:fs'
 import { defineConfig } from 'vite'
 import rebit, { aliases } from './compiler/index.mjs'
 export { aliases }
@@ -17,6 +17,7 @@ export default defineConfig(({ command, mode, isPreview }) => {
   // Build runners before Vite reads publicDir, including on clean production builds.
   if (!isPreview && (command === 'serve' || command === 'build')) {
     execFileSync('bun', ['run', 'build:demo'], { stdio: 'inherit' })
+    copyFileSync('LICENSE', '.bench/site-public/LICENSE.txt')
   }
   return {
     base: command === 'build' ? './' : '/',

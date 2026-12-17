@@ -1,6 +1,7 @@
 {
   "name": "rebitjs",
   "version": "0.1.0",
+  "license": "MIT",
   "type": "module",
   "types": "./index.d.ts",
   "description": "Experimental React-style DOM renderer and signals in MoonBit / WasmGC",

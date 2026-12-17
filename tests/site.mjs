@@ -141,6 +141,9 @@ try {
   const docs = url+'docs/'
   if (dev) assert.equal((await page.request.get(url+'docs')).url(),docs)
   const homeLinks = await page.locator('a:not([download])').evaluateAll(links => links.map(a=>a.href))
+  const license = await page.locator('footer a[href="./LICENSE.txt"]').evaluate(a=>a.href)
+  assert.equal(license,url+'LICENSE.txt')
+  assert.equal(await (await page.request.get(license)).text(),await readFile('LICENSE','utf8'))
   const homeIds = await page.locator('[id]').evaluateAll(nodes=>nodes.map(el=>el.id))
   for (const selector of ['.docs-link', '#start .text-link'])
     assert.equal(await page.locator(selector).evaluate(a=>a.href),docs)
@@ -367,7 +370,7 @@ try {
   assert.ok(homeLinks.includes(npmPackage) && docLinks.includes(npmPackage))
   for (const href of [...homeLinks, ...docLinks]) {
     const [path,id] = href.split('#')
-    if (path === npmPackage || path.startsWith('https://react.dev/')) continue
+    if (path === npmPackage || path === license || path.startsWith('https://react.dev/')) continue
     assert.ok(path === url || path === docs,href)
     if (id) assert.ok((path === url ? homeIds : docIds).includes(id),href)
   }
