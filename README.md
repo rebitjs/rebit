@@ -5,8 +5,8 @@
 </h1>
 
 <p align="center">
-  <strong>An experimental drop-in replacement for React.</strong><br>
-  A WebAssembly core built with MoonBit.
+  <strong>A drop-in replacement for React.</strong><br>
+  Keep your JSX and hooks. Add fine-grained Signals and a WebAssembly core built with MoonBit.
 </p>
 
 <p align="center">
@@ -21,11 +21,19 @@
   <a href="./COMPATIBILITY.md"><strong>Compatibility</strong></a>
 </p>
 
+<a name="why-rebit"></a>
+
+## 🐇 Why Rebit?
+
+We reimplemented React’s rendering core in MoonBit to speed up existing React apps. In our [12-task Chrome benchmark](#benchmarks), we ran the same `useState` components with Rebit JSX and React Compiler. Rebit used **74% less scripting time** and took **34% less time from click through paint**.
+
+- **Keep your React stack.** Your imports, hooks and TypeScript types stay the same. We [test integrations](./COMPATIBILITY.md#ecosystem-fixtures) with React Router, TanStack Query, React Hook Form and more.
+- **Update just what changes.** If a price changes in a product table, a signal can update that number in the DOM without rerendering the row.
+- **Render on the server.** [Stream HTML from Node](https://rebitjs.com/docs/#server) and hydrate the same component tree in the browser.
+
 <a name="get-started"></a>
 
 ## 🚀 Get started
-
-Keep your React imports, JSX and hooks. When only a price changes, a signal can update that number without rerendering the whole row.
 
 **1. Install Rebit in your Vite project.**
 
@@ -33,7 +41,9 @@ Keep your React imports, JSX and hooks. When only a price changes, a signal can 
 npm install rebitjs
 ```
 
-**2. Add the plugin to `vite.config.mjs`.** If you already use a React JSX plugin, replace it with `rebit()`. Restart Vite to redirect React imports to Rebit.
+Or use `bun add rebitjs`, `pnpm add rebitjs` or `yarn add rebitjs`.
+
+**2. Add the plugin to `vite.config.mjs`.** If you already use a React JSX plugin, replace it with `rebit()`. Restart Vite to redirect `react` and `react-dom` imports to Rebit.
 
 ```js
 import rebit from 'rebitjs/compiler'
@@ -41,7 +51,22 @@ import rebit from 'rebitjs/compiler'
 export default { plugins: [rebit()] }
 ```
 
-**3. Try a signal (optional).** You can keep using `useState` or pass a signal directly to JSX. In this counter, each click updates just the number.
+Your existing components can keep using `useState`. If you want to use signals and your app has a separate TypeScript project, append `"rebitjs"` to `compilerOptions.types` in [`tsconfig.app.json`](https://rebitjs.com/docs/#typescript).
+
+### Same counter, two ways
+
+**With `useState`**, each click runs `Counter` again.
+
+```jsx
+import { useState } from 'react'
+
+export function Counter() {
+  const [count, setCount] = useState(0)
+  return <button onClick={() => setCount(n => n + 1)}>Clicks: {count}</button>
+}
+```
+
+**With `useSignal`**, each click updates the number in place. Pass the signal itself to JSX as `{count}` and write to `count.value` in the event handler.
 
 ```jsx
 import { useSignal } from 'rebitjs/signals'
@@ -52,18 +77,22 @@ export function Counter() {
 }
 ```
 
+The Vite plugin also lets you import `useSignal` from `'react'`. It’s a [Rebit extension](https://rebitjs.com/docs/#signals).
+
 <a name="benchmarks"></a>
 
 ## ⚡ Benchmarks
 
-The benchmark runs 12 tasks, from creating 10,000 rows to updating a single counter. The tables show the median total across all 12 tasks. **Lower is better.**
+[Run all eight builds in your browser](https://rebitjs.com/#benchmarks) or explore the [ecosystem vs. speed chart](https://rebitjs.com/#why). The 12 tasks range from creating 10,000 rows to updating one counter out of 10,000.
+
+The tables show the median total across all 12 tasks after warm-up. **Lower is better.**
 
 - **Scripting** estimates JavaScript and Wasm callback time from Chrome traces.
 - **Through paint** measures elapsed time from each click through main-thread paint.
 
 ### JSX with `useState`
 
-All three builds run the same components.
+All three builds run the same components without manual memoization.
 
 | Build | Scripting | Through paint |
 | --- | ---: | ---: |
@@ -96,14 +125,16 @@ We tested Rebit 0.2.0 in headless Chrome 159.0.8154.58 on an Intel Core i7-6500U
 
 ## 🧪 Upstream React tests
 
-Rebit runs the React 19.3.1 web tests against a pinned revision.
+Rebit runs the [React 19.3.1 web tests](https://rebitjs.com/#react-tests) in development and production against a pinned revision.
 
 | Mode | Passed | Skipped |
 | --- | ---: | ---: |
 | Production | 3,945 | 470 |
 | Development | 4,024 | 401 |
 
-The [compatibility matrix](./COMPATIBILITY.md) details skipped and unasserted cases, tested environments, ecosystem fixtures and release checks.
+Release checks also cover Vite and Node server rendering, streaming, hydration, TypeScript and ten groups of React libraries. The [compatibility matrix](./COMPATIBILITY.md) lists the scenarios, skipped tests and passes without Jest assertions.
+
+**Browser support.** Rebit requires WasmGC and WebAssembly JavaScript string builtins. See the [tested browser versions](./COMPATIBILITY.md#environments) before upgrading.
 
 <a name="development"></a>
 

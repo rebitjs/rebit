@@ -4,7 +4,7 @@
   "license": "MIT",
   "type": "module",
   "types": "./index.d.ts",
-  "description": "Experimental React-style DOM renderer and signals in MoonBit / WasmGC",
+  "description": "A drop-in replacement for React with Signals in WebAssembly.",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/rebitjs/rebit.git"
