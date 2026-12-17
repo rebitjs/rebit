@@ -17,8 +17,6 @@ export default defineConfig(({ command, mode, isPreview }) => {
   // Build runners before Vite reads publicDir, including on clean production builds.
   if (!isPreview && (command === 'serve' || command === 'build')) {
     execFileSync('bun', ['run', 'build:demo'], { stdio: 'inherit' })
-    // Let readers install the build documented on this site straight from the archive.
-    execFileSync('bun', ['pm', 'pack', '--quiet', '--filename', '.bench/site-public/rebitjs.tgz'])
   }
   return {
     base: command === 'build' ? './' : '/',

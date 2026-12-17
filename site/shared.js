@@ -52,7 +52,7 @@ function selectManager(tab) {
   const panel = document.getElementById('command')
   document.querySelector('#install .copy span').textContent = 'Copy'
   panel.setAttribute('aria-labelledby', tab.id)
-  panel.querySelector('code').textContent = install + ' ./rebitjs.tgz'
+  panel.querySelector('code').textContent = install + ' rebitjs'
 }
 managers.forEach((tab, i) => {
   tab.onclick = () => selectManager(tab)

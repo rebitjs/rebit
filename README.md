@@ -15,7 +15,7 @@ bun install --frozen-lockfile
 bun run dev
 ```
 
-Open the Vite URL. The landing page includes the [benchmark runner](./site/benchmarks.js) at `/#benchmarks`, highlighted hook and signal examples at `/#syntax`, the positioning map at `/#why`, React test results at `/#react-tests` and setup at `/#start`. Open [Docs](./docs/index.html) at `/docs/` for the Vite guide, hooks, signals and API links. Restart the dev command after changing Rebit or the benchmark apps to rebuild the runner bundles and the installable `rebitjs.tgz` archive.
+Open the Vite URL. The landing page includes the [benchmark runner](./site/benchmarks.js) at `/#benchmarks`, highlighted hook and signal examples at `/#syntax`, the positioning map at `/#why`, React test results at `/#react-tests` and setup at `/#start`. Open [Docs](./docs/index.html) at `/docs/` for the Vite guide, hooks, signals and API links. Restart the dev command after changing Rebit or the benchmark apps to rebuild the runner bundles.
 
 | Command | What it runs |
 | --- | --- |
@@ -61,7 +61,7 @@ Open the Vite URL. The landing page includes the [benchmark runner](./site/bench
 
 ## Publish the static site
 
-Run `bun run build:site` on the machine with the benchmark data. Copy the contents of `site-dist/` to a web root on the VPS, such as `/srv/rebit`. The build includes the docs, browser runners, package archive and benchmark downloads used by the site.
+Run `bun run build:site` on the machine with the benchmark data. Copy the contents of `site-dist/` to a web root on the VPS, such as `/srv/rebit`. The build includes the docs, browser runners and benchmark downloads used by the site.
 
 Point the site's DNS to the VPS and add a site block to the Caddyfile. Replace `rebit.example.com` with the public hostname and make sure Caddy can read the web root. Caddy can provision HTTPS when ports 80 and 443 are reachable. [Caddy HTTPS setup](https://caddyserver.com/docs/automatic-https)
 

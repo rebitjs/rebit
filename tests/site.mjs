@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises'
+import { mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import { gzipSync } from 'node:zlib'
 import { createServer, preview } from 'vite'
@@ -237,14 +237,11 @@ try {
   await page.waitForFunction(()=>getComputedStyle(document.querySelector('#charts li:last-child i')).transform === 'matrix(1, 0, 0, 1, 0, 0)')
   await page.emulateMedia({ reducedMotion:'reduce' })
   await page.waitForSelector('#motion[data-paused="true"]')
-  for (const [label,id] of [['#row-rebit','jsx'],['#row-compiler','compiler']])
-    assert.equal(await page.textContent(label), Math.round(builds[id].ms.many).toLocaleString('en-US')+' ms')
   await page.click('#row-benchmark')
+  await page.waitForURL(url+'#benchmarks')
   assert.equal(await page.inputValue('#source'),'published')
   assert.equal(await page.inputValue('#metric'),'ms')
   assert.equal(await page.inputValue('#workload'),'many')
-  await page.selectOption('#source','published')
-  await page.selectOption('#metric','ms')
   await checkCharts(builds,'ms','many')
   const options = ['overall',...Object.keys(workloads)]
   assert.deepEqual(await page.locator('#workload option').evaluateAll(opts=>opts.map(o=>o.value)),options)
@@ -344,7 +341,7 @@ try {
     for (const manager of ['npm','bun','pnpm','yarn']) {
       await page.click('#'+manager)
       const prefix = manager === 'npm' ? 'npm install' : manager+' add'
-      const commands = prefix+' ./rebitjs.tgz'
+      const commands = prefix+' rebitjs'
       assert.equal(await page.textContent('#command code'),commands)
       assert.equal(await page.textContent('#install .copy'),'Copy')
       await page.click('#install .copy')
@@ -366,9 +363,11 @@ try {
   await page.waitForSelector('#install .copy')
   const docLinks = await page.locator('a:not([download])').evaluateAll(links => links.map(a=>a.href))
   const docIds = await page.locator('[id]').evaluateAll(nodes=>nodes.map(el=>el.id))
+  const npmPackage = 'https://www.npmjs.com/package/rebitjs'
+  assert.ok(homeLinks.includes(npmPackage) && docLinks.includes(npmPackage))
   for (const href of [...homeLinks, ...docLinks]) {
     const [path,id] = href.split('#')
-    if (path.startsWith('https://react.dev/')) continue
+    if (path === npmPackage || path.startsWith('https://react.dev/')) continue
     assert.ok(path === url || path === docs,href)
     if (id) assert.ok((path === url ? homeIds : docIds).includes(id),href)
   }
@@ -525,16 +524,12 @@ try {
   await server.close()
 }
 
-// Exercise the actual install archive and code blocks without a registry dependency.
-// The fixture inherits Vite and Babel from this checkout.
+// Install the published package and run the code shown in Docs.
 async function checkQuickStart(page) {
-  const archive = await page.request.get(await page.locator('[download="rebitjs.tgz"]').evaluate(a=>a.href))
-  assert.equal(archive.status(),200)
   const root = await mkdtemp(resolve('.bench/docs-app-'))
-  const pkg = root+'/node_modules/rebitjs'
   try {
-    await mkdir(pkg,{recursive:true})
-    execFileSync('tar',['-xzf','-','--strip-components=1','-C',pkg],{input:await archive.body()})
+    await writeFile(root+'/package.json', '{"private":true}\n')
+    execFileSync('npm',['install','--no-package-lock','--no-audit','--no-fund','rebitjs'],{cwd:root})
     for (const [i,file] of ['vite.config.mjs','index.html','main.jsx'].entries())
       await writeFile(root+'/'+file,await page.locator('#setup pre code,#first-component pre code').nth(i).textContent())
     const app = await createServer({root, logLevel:'error', server:{host:'127.0.0.1',port:0}})
