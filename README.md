@@ -35,9 +35,9 @@ export function Counter() {
 
 The benchmark runs 12 tasks, from creating 10,000 rows to updating a single counter.
 
-**Scripting** measures JavaScript and Wasm execution. **Through paint** measures time from each click until the browser paints the update. Lower is better.
+**Scripting** estimates JavaScript and Wasm callback time from Chrome traces. **Through paint** measures elapsed time from each click through main-thread paint. Lower is better.
 
-We ran each build once to warm up, then measured five runs in headless Chrome 159 on an Intel Core i7-6500U. Each table shows the median total for all 12 tasks.
+We tested Rebit 0.2.0 in headless Chrome 159.0.8154.58 on an Intel Core i7-6500U at 1280 × 800. Each build had one warm-up and five measured rounds. The tables show the median total across all 12 tasks. The homepage also includes three cold-start rounds per build.
 
 ### JSX with `useState`
 
@@ -45,9 +45,9 @@ All three builds run the same components.
 
 | Build | Scripting | Through paint |
 | --- | ---: | ---: |
-| **Rebit JSX** | **296 ms** | **1,955 ms** |
-| Preact Compat | 761 ms | 2,320 ms |
-| React Compiler | 1,019 ms | 2,776 ms |
+| Rebit JSX | **253.1 ms** | **1,724.2 ms** |
+| Preact Compat | 830.6 ms | 2,389.7 ms |
+| React Compiler | 986.3 ms | 2,616.4 ms |
 
 ### Signals and reactivity
 
@@ -55,11 +55,11 @@ Each build uses its library’s own reactive API.
 
 | Build | Scripting | Through paint |
 | --- | ---: | ---: |
-| **Rebit Signals** | **255 ms** | **2,089 ms** |
-| SolidJS | 359 ms | 2,168 ms |
-| Svelte | 508 ms | 2,397 ms |
-| Vue | 760 ms | 2,572 ms |
-| Preact Signals | 957 ms | 2,613 ms |
+| Rebit Signals | **217.9 ms** | 1,839.7 ms |
+| SolidJS | 254.8 ms | 1,972.4 ms |
+| Svelte | 368.2 ms | **1,838.7 ms** |
+| Vue | 651.0 ms | 2,268.1 ms |
+| Preact Signals | 853.5 ms | 2,365.9 ms |
 
 [Compare individual tasks](https://rebitjs.com/#benchmarks) · [Download the raw results](https://rebitjs.com/results/overview/raw.json)
 
@@ -79,6 +79,10 @@ Open `/tests/demo.html` at the local URL Vite prints to try hooks and signals si
 ### Upstream React tests
 
 The pinned React 19.3.1 web audits recorded 3,945 production passes and 4,024 development passes, with 470 and 401 skips respectively. The [compatibility matrix](COMPATIBILITY.md) details skipped and unasserted cases, tested environments, ecosystem fixtures and release checks.
+
+## Support
+
+<a href="https://www.buymeacoffee.com/stagas" target="_blank"><img src="https://cdn.buymeacoffee.com/buttons/v2/default-yellow.png" alt="Buy Me A Coffee" style="height: 60px !important;width: 217px !important;" ></a>
 
 ## License
 
