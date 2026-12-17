@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Rebit vs SolidJS</title>
+<link rel="icon" href="data:,">
+<style>
+*{box-sizing:border-box}
+:root{--ink:#16322e;--sub:#4c6561;--line:#d8e0db;--green:#00694f;--blue:#245ba1;--mono:ui-monospace,monospace}
+body{background:#f6f7f2;color:var(--ink);font:15px/1.5 system-ui,sans-serif;margin:0}
+main{width:min(1080px,94%);margin:auto;padding:28px 0}
+nav,.heading,.switch,.stats,header{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+nav{padding-bottom:22px;border-bottom:1px solid var(--line);font-size:13px}
+nav strong{font-size:20px;letter-spacing:-.7px}nav strong::before{content:"";display:inline-block;width:14px;height:14px;transform:skew(-10deg);margin-right:8px;background:var(--green)}
+a{color:var(--green);font-weight:550;text-underline-offset:3px}
+h1,h2,p{margin:0}h1{font-size:clamp(34px,5vw,52px);line-height:1.13;letter-spacing:-.05em}
+h2{font-size:19px;letter-spacing:-.02em}
+.heading{margin:32px 0 22px;align-items:flex-end}
+p,small,footer{color:var(--sub)}
+.subtitle{margin-top:8px}
+.switch{border:1px solid #c8d3cd;border-radius:8px;overflow:hidden;gap:0}
+button{color:inherit;background:transparent;font:600 14px system-ui;cursor:pointer;border:0;padding:10px 15px}
+button[aria-pressed=true]{color:white;background:var(--ink)}
+button:focus-visible{outline:2px solid orange;outline-offset:-3px}
+.stats{border:1px solid var(--line);border-radius:12px;background:white;padding:16px 24px;justify-content:flex-start;gap:0}
+.stats>div{flex:1;padding:0 24px;border-left:1px solid var(--line)}
+.stats>div:first-child{padding-left:0;border-left:0}
+.stats b{display:block;font:600 26px/1.2 var(--mono);letter-spacing:-.04em}
+.stats small{display:block;margin-top:3px;font-size:13px}
+header{margin:28px 0 10px}
+header p{font-size:13px}
+section{border:1px solid var(--line);border-radius:12px;background:white;overflow:auto}
+table{width:100%;border-collapse:collapse;font:14px var(--mono);font-variant-numeric:tabular-nums;white-space:nowrap}
+td,th{padding:10px 16px;text-align:right;border-bottom:1px solid var(--line)}
+th{font:600 13px system-ui;background:#ecf0ea}
+td:first-child,th:first-child{text-align:left;font-family:system-ui;position:sticky;left:0;z-index:1}
+td:first-child{background:white}
+tr:last-child td{border-bottom:0}
+td.bar{width:24%}
+.track{height:13px;background:linear-gradient(to right,#f1f3f1 0 49.65%,#8c9f96 49.65% 50.35%,#f1f3f1 50.35%);position:relative}
+.track i{position:absolute;height:100%}
+.gain{color:var(--green)}.loss{color:var(--blue)}
+td.gain,td.loss{font-weight:bold}
+.track i{background:currentColor}
+details{margin:22px 0 12px}summary{font-weight:600;cursor:pointer}details p{max-width:900px;margin-top:8px;font-size:14px}
+footer{padding:16px 0;border-top:1px solid var(--line);font:12px/1.6 var(--mono)}
+[hidden]{display:none}
+@media(max-width:750px){
+ main{width:94%;padding:16px 0}.stats{padding:12px}.stats>div{padding:0 10px}.stats b{font-size:19px}.stats small{font-size:11px}
+ td,th{padding:9px 5px;font-size:12px}.bar{display:none}td:first-child,th:first-child{white-space:normal;min-width:100px}table{white-space:normal}
+ .heading{margin-top:23px}header{margin-top:20px}
+}
+</style>
+</head>
+<body>
+<main>
+<nav><strong>Rebit</strong><div><a href="./README.md">Tables</a> &nbsp; <a href="./raw.json">Raw data ↗</a></div></nav>
+<div class="heading">
+ <div><h1>Rebit vs SolidJS</h1><p class="subtitle" id="subtitle"></p></div>
+ <div class="switch" id="switch"><button value="ms">Through paint</button><button value="script">Scripting</button><button value="layout">Layout</button><button value="draw">Paint</button></div>
+</div>
+<div class="stats" aria-live="polite">
+ <div><b id="ahead"></b><small>Lower Rebit medians</small></div>
+ <div><b id="wins"></b><small>Rebit round wins</small></div>
+ <div><b id="elapsed"></b><small>Benchmark time</small></div>
+</div>
+<header><h2 id="metric"></h2><p><strong class="gain">← Rebit faster</strong> &nbsp; · &nbsp; <strong class="loss">SolidJS faster →</strong></p></header>
+<section>
+<table>
+<thead><tr><th>Workload</th><th>Rebit</th><th>SolidJS</th><th class="bar">Relative time</th><th>Change</th><th>Wins</th></tr></thead>
+<tbody id="results"></tbody>
+</table>
+</section>
+<details open><summary>How to read the results</summary><div id="method"></div></details>
+<footer id="info"></footer>
+</main>
+<script>
+const { env, rows, info, method, headings } = /*DATA*/
+const el = id => document.getElementById(id)
+el('info').textContent = info
+el('subtitle').textContent = (env.fast ? 'Fast check · no frame waits' : 'Compiled Signals · WasmGC + JavaScript') + ' · ' + env.rounds + ' rounds per workload'
+el('elapsed').textContent = env.seconds + ' s'
+for (const description of method) {
+  const p = document.createElement('p')
+  p.textContent = description
+  el('method').append(p)
+}
+const format = x => x.toFixed(x < 1 ? 3 : 2)
+function show(metric) {
+  for (const btn of el('switch').children) btn.setAttribute('aria-pressed', btn.value === metric)
+  el('metric').textContent = headings[metric] + ' · median ms'
+  el('ahead').textContent = rows.filter(r=>r[metric].rebit < r[metric].solid).length + ' / ' + rows.length
+  el('wins').textContent = rows.reduce((a,r)=>a+r[metric].wins,0) + ' / ' + (rows.length*env.rounds)
+  const scale = Math.max(1,...rows.map(r=>Math.abs(r[metric].delta)))
+  el('results').innerHTML = rows.map(row=>{
+    const { rebit, solid, delta, wins } = row[metric]
+    const direction = rebit < solid ? 'gain' : rebit > solid ? 'loss' : ''
+    const label = delta == null ? '—' : (delta>0 ? '+' : '')+delta.toFixed(1)+'%'
+    const style = (delta<0 ? 'right' : 'left')+':50%;width:'+Math.abs(delta)/scale*50+'%'
+    return '<tr id="'+row.id+'"><td>'+row.name+'</td><td>'+format(rebit)+'</td><td>'+format(solid)+'</td><td class="bar"><div class="track"><i class="'+direction+'" style="'+style+'"></i></div></td><td class="'+direction+'">'+label+'</td><td>'+wins+'/'+env.rounds+'</td></tr>'
+  }).join('')
+}
+el('switch').hidden = env.fast
+for (const btn of el('switch').children) btn.hidden = !rows[0][btn.value]
+el('switch').onclick = event => { if (event.target.value) show(event.target.value) }
+const metric = new URLSearchParams(location.search).get('metric')
+show(env.fast ? 'script' : Object.hasOwn(headings,metric) && rows[0][metric] ? metric : 'ms')
+</script>
+</body>
+</html>

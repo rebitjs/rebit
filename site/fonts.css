@@ -1,0 +1,17 @@
+@font-face {
+  font-family: 'Jersey 15';
+  src: url('@fontsource/jersey-15/files/jersey-15-latin-400-normal.woff2');
+  font-display: swap;
+}
+@font-face {
+  font-family: Figtree;
+  src: url('@fontsource-variable/figtree/files/figtree-latin-wght-normal.woff2');
+  font-weight: 300 900;
+  font-display: swap;
+}
+@font-face {
+  font-family: Plex;
+  src: url('@fontsource/ibm-plex-mono/files/ibm-plex-mono-latin-500-normal.woff2');
+  font-weight: 500;
+  font-display: swap;
+}

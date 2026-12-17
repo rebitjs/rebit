@@ -1,0 +1,40 @@
+{
+  "tag": "v19.3.1",
+  "revision": "61aa00df822d0eb76d0362eb8b6fdd3527693efe",
+  "web": {
+    "suites": 161,
+    "passedSuites": 150,
+    "skippedSuites": 11,
+    "asserted": 3575,
+    "unasserted": 370,
+    "failed": 0,
+    "skipped": 470
+  },
+  "streaming": {
+    "suites": 8,
+    "passedSuites": 8,
+    "skippedSuites": 0,
+    "asserted": 402,
+    "unasserted": 4,
+    "failed": 0,
+    "skipped": 18
+  },
+  "recovery": {
+    "suites": 3,
+    "passedSuites": 3,
+    "skippedSuites": 0,
+    "asserted": 107,
+    "unasserted": 0,
+    "failed": 0,
+    "skipped": 17
+  },
+  "client": {
+    "suites": 4,
+    "passedSuites": 4,
+    "skippedSuites": 0,
+    "asserted": 145,
+    "unasserted": 10,
+    "failed": 0,
+    "skipped": 4
+  }
+}

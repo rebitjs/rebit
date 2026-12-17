@@ -1,0 +1,183 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Rebit · Browser benchmarks</title>
+<link rel="icon" href="data:,">
+<style>
+*{box-sizing:border-box}
+:root{--ink:#172e2a;--sub:#50625e;--line:#d5ded8;--green:#00694f;--orange:#c74515;--paper:#f6f7f2;--mono:ui-monospace,"Liberation Mono",monospace}
+body{margin:0;color:var(--ink);background:var(--paper);font:15px/1.5 system-ui,sans-serif}
+body>header,main,footer{max-width:1220px;margin:auto;padding:0 40px}
+nav,.heading,.controls,.group,.brand{display:flex;align-items:center;gap:14px}
+nav,.heading{justify-content:space-between}
+nav{height:84px;border-bottom:1px solid var(--line)}
+.brand{font-size:24px;letter-spacing:-1.3px;font-weight:750;gap:9px}
+.logo{display:grid;grid-template-columns:repeat(3,8px);gap:2px;transform:skew(-10deg)}
+.logo i{height:8px;background:var(--green)}
+.logo i:nth-child(6){background:transparent}
+.logo i:nth-child(3),.logo i:nth-child(9){background:var(--orange)}
+.logo i:nth-child(8){background:transparent}
+a{color:var(--green);font-weight:550;text-underline-offset:4px}
+small,.eyebrow,nav .links{font:12px/1.5 var(--mono);letter-spacing:.03em}
+.eyebrow{text-transform:uppercase;letter-spacing:.1em;color:var(--green);font-weight:bold}
+h1,h2,p{margin:0}
+h1{font-size:clamp(34px,4.2vw,56px);line-height:1.13;letter-spacing:-.055em;font-weight:620;margin:8px 0 12px}
+h2{font-size:24px;letter-spacing:-.04em;font-weight:600}
+p,small{color:var(--sub)}
+.heading{padding:42px 0 32px;align-items:end;flex-wrap:wrap}
+.controls{flex-wrap:wrap;gap:8px}
+.group{gap:0;border:1px solid #c8d3cd;border-radius:8px;overflow:hidden}
+button{color:inherit;cursor:pointer;background:none;font:inherit;border:0}
+.group button,select{font-size:13px;font-weight:550;padding:9px 13px}
+button[aria-pressed=true]{background:var(--ink);color:white}
+button:hover:not([aria-pressed=true]),select:hover{background:#e8ede7}
+.panel{background:white;border:1px solid var(--line);border-radius:14px;overflow:hidden}
+.chartHeader{padding:22px 26px 8px;display:flex;gap:14px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+select{font-family:inherit;color:inherit;background:#f8faf8;border:1px solid var(--line);border-radius:7px;max-width:100%}
+#chart{padding:8px 26px 20px}
+.bar{display:grid;grid-template-columns:164px 1fr 100px 84px;gap:16px;align-items:center;min-height:37px;font-size:14px}
+.bar strong{font-weight:570}
+.track{height:16px;border-radius:3px;background:#f2f4f1;overflow:hidden}
+.fill{background:#91a9a2;height:100%;border-radius:3px;min-width:2px}
+.bar.rebit .fill{background:#61a590}
+.bar.rebit-signals .fill{background:#e69874}
+.bar.compiled-react .fill{background:var(--green)}
+.bar.compiled-signals .fill{background:var(--orange)}
+#impact{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin-bottom:16px}
+#impact>div{padding:18px 24px}
+#impact h2{font-size:16px;letter-spacing:-.02em}
+#impact strong{font-size:26px;letter-spacing:-.04em;font-weight:600;display:block;margin:4px 0}
+#impact .gain{color:var(--green)}
+#impact .loss{color:var(--orange)}
+#impact p{font-size:14px}
+@media(max-width:680px){#impact{grid-template-columns:1fr;gap:8px}#impact>div{padding:12px 16px}#impact strong{font-size:20px}}
+.bar.react .fill{background:#365951}
+.num,.ratio,td{font-variant-numeric:tabular-nums;font-family:var(--mono);text-align:right}
+.ratio{font-size:13px;color:var(--sub)}
+.legend{display:flex;align-items:center;justify-content:space-between;padding:12px 26px;border-top:1px solid var(--line);font-size:13px;color:var(--sub);flex-wrap:wrap;gap:6px}
+.legend select{padding:5px 8px;margin-left:4px;color:var(--ink)}
+.section{margin:34px 0 14px;display:flex;justify-content:space-between;align-items:baseline;gap:12px;flex-wrap:wrap}
+.scroll{overflow:auto}
+table{width:100%;border-collapse:collapse;white-space:nowrap;font-size:14px}
+th,td{padding:13px 10px;border-bottom:1px solid #e8ede9}
+th{background:#e7ede8;font-size:13px;text-align:right;font-weight:620}
+td:first-child,th:first-child{text-align:left;font-family:inherit;position:sticky;left:0;background:white;min-width:145px}
+th:first-child{background:#e7ede8}
+tr:last-child td{border-bottom:0}
+td button{padding:0;text-align:left;width:100%}
+#matrix tr:hover td,#matrix .active td{background:#f0f5f2}
+#matrix .active td:first-child{box-shadow:inset 4px 0 var(--green)}
+#matrix .best,#matrix tr:hover .best,#matrix .active .best{color:#00523e;background:#d9efe3;font-weight:700}
+summary{cursor:pointer;font-size:19px;font-weight:600}
+details{margin-top:32px;padding:24px 0;border-top:1px solid var(--line)}
+details p{max-width:900px;margin-top:12px}
+footer{padding-bottom:36px}
+@media(max-width:800px){body>header,main,footer{padding-inline:16px}.heading{padding:26px 0 20px}.bar{grid-template-columns:100px 1fr 77px 50px;gap:6px;font-size:12px}.ratio{font-size:11px}.chartHeader,#chart,.legend{padding-inline:14px}nav{height:64px}.group button{font-size:12px;padding:8px}.chartHeader h2{font-size:20px}th,td{padding:11px;font-size:12px}nav .links{font-size:11px}}
+</style>
+</head>
+<body>
+<header>
+<nav><div class="brand"><div class="logo" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>Rebit</div>
+<div class="links"><a href="./README.md">Markdown</a> &nbsp; <a href="./raw.json">Raw JSON ↗</a></div></nav>
+<div class="heading">
+<div><div class="eyebrow" id="stamp"></div><h1>Browser benchmarks</h1><p id="subtitle"></p></div>
+<div class="controls">
+<div class="group" id="metric"><button value="ms" aria-pressed="true">Through paint</button><button value="script" aria-pressed="false">Scripting</button></div>
+<div class="group" id="stat"><button value="median" aria-pressed="true">Median</button><button value="p95" aria-pressed="false">p95</button></div>
+</div></div>
+</header>
+<main>
+<section class="panel">
+<div class="chartHeader"><h2 id="chartTitle"></h2><select aria-label="Workload" id="job"></select></div>
+<div id="chart" aria-live="polite"></div>
+<div class="legend"><span>Shorter bars mean less time. Ratios above 1× are faster.</span><label>Speed relative to <select id="reference"></select></label></div>
+</section>
+<div class="section"><h2>Rebit compiler impact</h2><p id="chosen"></p></div>
+<div id="impact" aria-live="polite"></div>
+<div class="section"><h2>All workloads</h2><p>Time in ms &nbsp;·&nbsp; Fastest result shaded green</p></div>
+<div class="panel scroll"><table id="matrix"></table></div>
+<div class="section"><h2>Startup and memory</h2><p>Cold FCP, gzip transfer size and retained heap</p></div>
+<div class="panel scroll"><table id="footprint"></table></div>
+<section id="audit" hidden>
+<div class="section"><h2>Wasm-to-host calls</h2><p>Separate untimed run · <a href="./host-calls.json">Counts by import</a></p></div>
+<div class="panel scroll"><table id="host"></table></div>
+<p id="scope" style="margin-top:12px"></p>
+</section>
+<details open><summary>How to read these measurements</summary><div id="method"></div></details>
+</main>
+<footer><small id="versions"></small></footer>
+<script>
+const data = /*RESULTS*/
+const { names, pairs, workloads, metrics, footprint, header, description, versions, env } = data
+const byId = id => document.getElementById(id)
+const ids = Object.keys(names)
+byId('stamp').textContent = 'WasmGC + JSX templates  /  '+env.date.slice(0,10)
+byId('subtitle').textContent = 'Chrome '+env.chrome.split('.')[0]+'  ·  '+ids.length+' builds  ·  '+env.rounds+' samples per workload'
+byId('versions').textContent = versions
+for (const text of [env.cpu+' · '+env.os, ...description]) {
+  const p = document.createElement('p')
+  p.textContent = text
+  byId('method').append(p)
+}
+const headers = list => '<thead><tr>'+list.map(s=>'<th>'+s+'</th>').join('')+'</tr></thead>'
+function renderTable(id, labels, rows) {
+  byId(id).innerHTML = headers(labels)+'<tbody>'+rows.map(row => '<tr>'+row.map(v=>'<td>'+v+'</td>').join('')+'</tr>').join('')+'</tbody>'
+}
+renderTable('footprint',header,footprint)
+if (data.imports.length) {
+  byId('audit').hidden = false
+  renderTable('host',data.auditHeader,data.imports)
+  byId('scope').textContent = data.scope
+}
+const job = byId('job')
+const reference = byId('reference')
+const params = new URLSearchParams(location.search)
+for (const [id,label] of Object.entries(workloads)) job.add(new Option(label,id))
+for (const id of ids) reference.add(new Option(names[id],id))
+job.value = Object.hasOwn(workloads, params.get('job')) ? params.get('job') : 'many'
+reference.value = ids.includes(params.get('reference')) ? params.get('reference') : 'react'
+const mode = {metric:params.get('metric') === 'script' ? 'script' : 'ms',stat:'median'}
+const get = (id, task) => metrics[id][task][mode.metric][mode.stat]
+const format = ms => ms.toFixed(ms < 1 ? 3 : 2)
+function show() {
+  const list = ids.map(id=>get(id,job.value)), max = Math.max(...list)
+  const baseline = get(reference.value,job.value)
+  for (const key of Object.keys(mode))
+    for (const btn of byId(key).children) btn.setAttribute('aria-pressed', btn.value === mode[key])
+  byId('chartTitle').textContent = workloads[job.value]
+  byId('chart').innerHTML = ids.map((id,i) => {
+    const n = list[i]
+    return '<div class="bar '+id+'"><strong>'+names[id]+'</strong><div class="track"><div class="fill" style="width:'+n/max*100+'%"></div></div><div class="num">'+format(n)+' ms</div><div class="ratio">'+(n ? (baseline/n).toFixed(2)+'×' : '—')+'</div></div>'
+  }).join('')
+  byId('chosen').textContent = workloads[job.value] + ' · ' + mode.stat + (mode.metric === 'ms' ? ' through paint' : ' scripting')
+  byId('impact').innerHTML = pairs.map(([a,b]) => {
+    const before = get(a,job.value), after = get(b,job.value)
+    const delta = (after / before - 1) * 100
+    const effect = !Number.isFinite(delta) ? 'No baseline' : Math.abs(delta) < .05 ? 'No change' :
+      Math.abs(delta).toFixed(1)+'% '+(delta < 0 ? 'less time' : 'more time')
+    return '<div class="panel"><h2>'+names[a]+'</h2><strong class="'+(delta < 0 ? 'gain' : 'loss')+'">'+effect+'</strong><p>'+format(before)+' ms standard → '+format(after)+' ms compiled</p></div>'
+  }).join('')
+  byId('matrix').innerHTML = headers(['Workload',...Object.values(names)])+'<tbody>'+Object.entries(workloads).map(([key,title]) => {
+    const values = ids.map(id=>get(id,key))
+    const best = Math.min(...values)
+    return '<tr class="'+(key===job.value?'active':'')+'"><td><button value="'+key+'">'+title+'</button></td>'+values.map(v=>'<td class="'+(v===best?'best':'')+'">'+format(v)+'</td>').join('')+'</tr>'
+  }).join('')+'</tbody>'
+}
+byId('matrix').onclick = e => {
+  if (!e.target.value) return
+  job.value = e.target.value
+  show()
+  byId('chartTitle').scrollIntoView({block:'center'})
+}
+for (const id of Object.keys(mode)) byId(id).onclick = e => {
+  if (!e.target.value) return
+  mode[id] = e.target.value
+  show()
+}
+reference.onchange = show
+job.onchange = show
+show()
+</script>
+</body></html>

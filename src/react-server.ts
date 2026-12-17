@@ -1,0 +1,23 @@
+// Server-safe React entry. The Flight protocol is separate from these exports.
+export {
+  Children,
+  Fragment,
+  Profiler,
+  StrictMode,
+  Suspense,
+  cache,
+  cacheSignal,
+  cloneElement,
+  createElement,
+  createRef,
+  forwardRef,
+  isValidElement,
+  lazy,
+  memo,
+  use,
+  useCallback,
+  useDebugValue,
+  useId,
+  useMemo,
+  version,
+} from './react.js'

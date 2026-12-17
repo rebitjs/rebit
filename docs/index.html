@@ -1,0 +1,268 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0c0b19">
+  <meta name="description" content="Install Rebit, set up Vite and TypeScript, and build components with React hooks and Rebit signals.">
+  <title>Rebit Docs | Getting started and API reference</title>
+  <link rel="icon" href="/site/rabbit.svg">
+  <link rel="stylesheet" href="/site/docs.css">
+</head>
+<body id="top">
+  <a class="skip" href="#main">Skip to documentation</a>
+  <div class="masthead">
+    <header class="wrap">
+      <a class="brand" href="../"><img src="/site/rabbit.svg" alt="" width="32" height="32">Rebit</a>
+      <span class="version">v0.1.0</span>
+      <nav id="navigation" aria-label="Main">
+        <a href="../#why">Why Rebit</a>
+        <a href="../#syntax">Syntax</a>
+        <a href="../#benchmarks">Benchmarks</a>
+        <a href="../#react-tests">Tests</a>
+        <a href="../#start">Get started</a>
+      </nav>
+      <a class="docs-link" href="#top" aria-current="page"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 6C9 4 5 4 2 5v14c3-1 7-1 10 1 3-2 7-2 10-1V5c-3-1-7-1-10 1Zm0 0v14"/></svg>Docs</a>
+      <button id="menu" aria-label="Menu" aria-expanded="false" aria-controls="navigation"><svg class="icon" viewBox="0 0 20 20"><path d="M0 3h20v2H0zm0 6h20v2H0zm0 6h20v2H0z"/></svg></button>
+    </header>
+  </div>
+  <div class="wrap layout">
+    <aside>
+      <button id="contents" aria-controls="topics" aria-expanded="false">
+        <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M0 4h20v2H0zm0 5h16v2H0zm0 5h12v2H0z"/></svg>
+        <span>On this page</span>
+      </button>
+      <nav id="topics" aria-label="Documentation">
+        <h2>Getting started</h2>
+        <a href="#installation">Installation</a>
+        <a href="#setup">Vite setup</a>
+        <a href="#first-component">First component</a>
+        <a href="#react">Moving from React</a>
+        <a href="#typescript">TypeScript</a>
+        <h2>Writing components</h2>
+        <a href="#hooks">Hooks</a>
+        <a href="#signals">Signals</a>
+        <a href="#utilities">Signal utilities</a>
+        <a href="#compiler">Compiler</a>
+        <h2>Reference</h2>
+        <a href="#server">Server rendering</a>
+        <a href="#runtime">Runtime &amp; compatibility</a>
+        <a href="#api">React API links</a>
+      </nav>
+    </aside>
+    <main id="main">
+      <h1>Getting started</h1>
+      <p class="lead">Rebit renders React components with a WebAssembly core. Start with familiar JSX and hooks, then add signals where you want direct DOM updates.</p>
+
+      <section id="installation">
+        <h2>Installation</h2>
+        <p>Save <a href="../rebitjs.tgz" download="rebitjs.tgz">rebitjs.tgz ↓</a> next to your Vite project’s <code>package.json</code>. Run the command below in that directory. The archive includes the compiler and the compiled Wasm module.</p>
+        <details>
+          <summary>Starting from an empty directory?</summary>
+          <p>With Node.js 22.12 or later and npm, run these commands first. Then save the archive here and continue with the install command.</p>
+          <div class="example panel">
+            <div class="file">Terminal</div>
+            <pre><code>npm init -y
+npm install -D vite@7</code></pre>
+          </div>
+        </details>
+        <!-- install -->
+      </section>
+
+      <section id="setup">
+        <h2>Vite setup</h2>
+        <p>Add <code>rebit()</code> to the Vite config at your project root. It sets up automatic JSX, redirects React imports to Rebit and compiles eligible JSX into reusable DOM templates.</p>
+        <div class="example panel">
+          <div class="file">vite.config.mjs</div>
+          <pre><code><b>import</b> rebit <b>from</b> <i>'rebitjs/compiler'</i>
+
+<b>export default</b> {
+  plugins: [<em>rebit</em>()]
+}</code></pre>
+        </div>
+        <p>Restart Vite after changing its config. For an existing React app, see <a href="#react">Moving from React</a>.</p>
+      </section>
+
+      <section id="first-component">
+        <h2>First component</h2>
+        <p>Create these two files in the same directory as your config. The script mounts a counter into the empty root element.</p>
+        <div class="example panel">
+          <div class="file">index.html</div>
+          <pre><code>&lt;!doctype html&gt;
+&lt;<em>title</em>&gt;Rebit counter&lt;/<em>title</em>&gt;
+&lt;<em>div</em> id=<i>"root"</i>&gt;&lt;/<em>div</em>&gt;
+&lt;<em>script</em> type=<i>"module"</i> src=<i>"/main.jsx"</i>&gt;&lt;/<em>script</em>&gt;</code></pre>
+        </div>
+        <div class="example panel">
+          <div class="file">main.jsx</div>
+          <pre><code><b>import</b> { useState } <b>from</b> <i>'react'</i>
+<b>import</b> { createRoot } <b>from</b> <i>'react-dom/client'</i>
+
+<b>function</b> <em>Counter</em>() {
+  <b>const</b> [count, setCount] = <em>useState</em>(<i>0</i>)
+  <b>return</b> (
+    &lt;<em>button</em> <strong>onClick</strong>={() =&gt; <em>setCount</em>(n =&gt; n + <i>1</i>)}&gt;
+      Clicks: {count}
+    &lt;/<em>button</em>&gt;
+  )
+}
+
+<em>createRoot</em>(document.<em>getElementById</em>(<i>'root'</i>)).<em>render</em>(&lt;<em>Counter</em> /&gt;)</code></pre>
+        </div>
+        <p>Run <code>npx vite</code> and open the local URL it prints. Click the button to see the count increase. Build for production with <code>npx vite build</code>.</p>
+      </section>
+
+      <section id="react">
+        <h2>Moving from React</h2>
+        <p>Keep your components and imports. Replace the React JSX plugin in your Vite config with <code>rebit({ templates: false })</code> to start with regular elements. Run your app’s tests before enabling <a href="#compiler">template compilation</a>.</p>
+        <p>The plugin maps <code>react</code> to <code>rebitjs</code>, <code>react-dom</code> to <code>rebitjs/dom</code> and <code>react-dom/client</code> to <code>rebitjs/client</code>. It also handles the JSX runtimes, compiler runtime, server, static and test utilities.</p>
+        <p>Apply the same aliases to server builds and dependencies. Externalized modules can bypass Vite and load another React runtime. For custom builds, import <code>{ aliases }</code> from <code>rebitjs/compiler</code>.</p>
+      </section>
+
+      <section id="typescript">
+        <h2>TypeScript</h2>
+        <p>Keep your React types and use <code>"jsx": "react-jsx"</code> for TSX. The compiler import loads Rebit’s declarations for signal hooks and JSX children. If your app and Vite config use separate TypeScript projects, append <code>"rebitjs"</code> to the app’s existing types.</p>
+        <div class="example panel">
+          <div class="file">tsconfig.app.json</div>
+          <pre><code>{
+  <strong>"compilerOptions"</strong>: {
+    <strong>"types"</strong>: [<i>"vite/client"</i>, <i>"rebitjs"</i>]
+  }
+}</code></pre>
+        </div>
+        <p>To leave <code>types</code> unset, add <code>import type {} from 'rebitjs/react-types'</code> to an included <code>env.d.ts</code>.</p>
+      </section>
+
+      <section id="hooks">
+        <h2>Hooks</h2>
+        <p>Call hooks at the top level of a component or custom hook, in the same order on every render. Put event logic in handlers and use effects to synchronize with external systems.</p>
+        <div class="example panel">
+          <div class="file">useSeconds.js</div>
+          <pre><code><b>import</b> { useEffect, useState } <b>from</b> <i>'react'</i>
+
+<b>export function</b> <em>useSeconds</em>() {
+  <b>const</b> [seconds, setSeconds] = <em>useState</em>(<i>0</i>)
+  <em>useEffect</em>(() =&gt; {
+    <b>const</b> id = <em>setInterval</em>(() =&gt; <em>setSeconds</em>(s =&gt; s + <i>1</i>), <i>1000</i>)
+    <b>return</b> () =&gt; <em>clearInterval</em>(id)
+  }, [])
+  <b>return</b> seconds
+}</code></pre>
+        </div>
+        <p>Call <code>const seconds = useSeconds()</code> inside a component. Each tick schedules a render. The cleanup stops the timer when the component unmounts.</p>
+        <dl>
+          <dt>State</dt><dd><code>useState</code> for a value, <code>useReducer</code> for related updates.</dd>
+          <dt>Context &amp; refs</dt><dd><code>useContext</code> reads a provider. <code>useRef</code> holds a DOM node or a value across renders.</dd>
+          <dt>Effects</dt><dd><code>useEffect</code> manages subscriptions. Use <code>useLayoutEffect</code> to measure layout before paint.</dd>
+          <dt>Memoization</dt><dd><code>useMemo</code> caches a calculation. <code>useCallback</code> preserves a function while dependencies stay equal.</dd>
+          <dt>Async UI</dt><dd><code>useTransition</code> marks non-urgent updates. <code>useActionState</code> tracks an action’s result and pending state.</dd>
+        </dl>
+        <p>See React’s <a href="https://react.dev/reference/react/hooks">hook reference</a> and <a href="https://react.dev/reference/rules/rules-of-hooks">Rules of Hooks</a> for signatures and usage.</p>
+      </section>
+
+      <section id="signals">
+        <h2>Signals</h2>
+        <p>A signal is a value you can subscribe to. Replace <code>Counter</code> and the <code>useState</code> import in <a href="#first-component">main.jsx</a> with this version. Keep the root and its import.</p>
+        <div class="example panel">
+          <div class="file">Counter with signals</div>
+          <pre><code><b>import</b> { useComputed, useSignal } <b>from</b> <i>'rebitjs/signals'</i>
+
+<b>function</b> <em>Counter</em>() {
+  <b>const</b> count = <em>useSignal</em>(<i>0</i>)
+  <b>const</b> doubled = <em>useComputed</em>(() =&gt; count.<strong>value</strong> * <i>2</i>)
+  <b>return</b> (
+    &lt;<em>button</em> <strong>onClick</strong>={() =&gt; count.<strong>value</strong>++}&gt;
+      {count} × 2 = {doubled}
+    &lt;/<em>button</em>&gt;
+  )
+}</code></pre>
+        </div>
+        <ul>
+          <li><code>useSignal(initial)</code> keeps one writable signal per component instance. Assign to <code>.value</code> to update it.</li>
+          <li><code>useComputed(fn)</code> derives a read-only value from signals read inside the function. It recomputes on demand.</li>
+          <li>Pass <code>{count}</code> as text or a DOM prop for a direct binding. Both numbers above update without running <code>Counter</code> again.</li>
+          <li>Read <code>count.value</code> during render to subscribe the component itself. Use this when the value changes which elements you return.</li>
+        </ul>
+        <p>With the Vite aliases, both hooks also work as named imports from <code>react</code>. They are Rebit extensions.</p>
+      </section>
+
+      <section id="utilities">
+        <h2>Signal utilities</h2>
+        <p>Outside components, create writable values with <code>signal</code> and derived values with <code>computed</code>. Use <code>effect</code> to react to changes.</p>
+        <div class="example panel">
+          <div class="file">cart.js</div>
+          <pre><code><b>import</b> { signal, computed, effect, batch } <b>from</b> <i>'rebitjs/signals'</i>
+
+<b>const</b> price = <em>signal</em>(<i>5</i>)
+<b>const</b> quantity = <em>signal</em>(<i>1</i>)
+<b>const</b> total = <em>computed</em>(() =&gt; price.<strong>value</strong> * quantity.<strong>value</strong>)
+<b>const</b> stop = <em>effect</em>(() =&gt; console.<em>log</em>(total.<strong>value</strong>))
+
+<em>batch</em>(() =&gt; {
+  price.<strong>value</strong> = <i>6</i>
+  quantity.<strong>value</strong> = <i>2</i>
+})
+<em>stop</em>()</code></pre>
+        </div>
+        <p>This logs <code>5</code>, then <code>12</code>. The effect runs immediately. The outermost <code>batch</code> flushes bindings and effects once, even though each write is readable right away. Call the returned disposer to stop listening.</p>
+        <dl>
+          <dt><code>untracked(fn)</code></dt><dd>Read a value without making it a dependency.</dd>
+          <dt><code>cell(initial)</code></dt><dd>Optimize a single text or class binding in a compiled template.</dd>
+          <dt><code>keyed(view)</code></dt><dd>Create a mapper once per list. Return a keyed element for each immutable record. Bind changing fields directly so reused views stay current.</dd>
+        </dl>
+      </section>
+
+      <section id="compiler">
+        <h2>Compiler</h2>
+        <p>The Vite plugin compiles stable HTML in <code>.jsx</code> and <code>.tsx</code> files outside <code>node_modules</code>. Rebit clones the fixed structure and patches dynamic values. Unsupported JSX follows the standard renderer.</p>
+        <p>Keep render functions pure and replace changed objects. Rebit can skip eligible components when props stay equal. Put <code>"use no memo"</code> first in a component body or module to opt out.</p>
+        <dl>
+          <dt><code>templates: false</code></dt><dd>Keep the aliases and automatic JSX runtime. Disable templates and automatic memoization.</dd>
+          <dt><code>autoMemo: false</code></dt><dd>Keep templates and explicit <code>memo</code> calls. Disable automatic memoization.</dd>
+          <dt><code>delegateClicks: true</code></dt><dd>Enable delegated click handling for eligible templates. This is off by default.</dd>
+        </dl>
+      </section>
+
+      <section id="server">
+        <h2>Server rendering</h2>
+        <p>Import <code>renderToString</code> from <code>rebitjs/server</code> to render HTML. Send the result inside the root element. On the client, hydrate the same tree with the same initial data.</p>
+        <div class="example panel">
+          <div class="file">client.jsx</div>
+          <pre><code><b>import</b> { hydrateRoot } <b>from</b> <i>'rebitjs/client'</i>
+<b>import</b> App <b>from</b> <i>'./App.jsx'</i>
+
+<em>hydrateRoot</em>(document.<em>getElementById</em>(<i>'root'</i>), &lt;<em>App</em> /&gt;)</code></pre>
+        </div>
+        <p>For progressive HTML, wrap pending UI in <code>Suspense</code> and use <code>renderToReadableStream</code> for Web Streams or <code>renderToPipeableStream</code> for Node. For static generation, import <code>prerender</code> from <code>rebitjs/static</code>.</p>
+      </section>
+
+      <section id="runtime">
+        <h2>Runtime &amp; compatibility</h2>
+        <p>Rebit targets React 19 production APIs. Compatibility is experimental. Check <a href="../#react-tests">the React test results</a> and test your own libraries, forms, events and hydration.</p>
+        <ul>
+          <li><strong>Browser support.</strong> The runtime needs ES modules, top-level await, WasmGC and WebAssembly JavaScript string builtins. There is no JavaScript fallback.</li>
+          <li><strong>Deployment.</strong> Ship all of Vite’s output. If startup fails, check that the Wasm URL returns the binary with <code>application/wasm</code>. An HTML fallback can also return HTTP 200.</li>
+          <li><strong>Timing.</strong> Root renders batch asynchronously. For an immediate DOM read, wrap the update in <code>flushSync</code> from <code>rebitjs/dom</code>. Transitions, effect timing and event propagation can differ from React.</li>
+          <li><strong>Boundaries.</strong> Hydrate Rebit’s own HTML. Mismatch recovery and development checks differ. React Server Components, React’s wire format and full DevTools integration are unsupported.</li>
+        </ul>
+      </section>
+
+      <section id="api">
+        <h2>React API links</h2>
+        <p>Use React’s documentation for shared API signatures and examples. Check Rebit’s compatibility notes above for differences.</p>
+        <div class="references">
+          <a href="https://react.dev/learn">React quick start</a>
+          <a href="https://react.dev/reference/react">React API reference</a>
+          <a href="https://react.dev/reference/react/hooks">Hooks</a>
+          <a href="https://react.dev/reference/react-dom">DOM APIs</a>
+          <a href="https://react.dev/reference/react-dom/client">Client rendering</a>
+          <a href="https://react.dev/reference/react-dom/server">Server rendering</a>
+          <a href="https://react.dev/reference/react-dom/static">Static generation</a>
+        </div>
+      </section>
+      <footer><a href="../">← Rebit home</a><a href="#top">Back to top ↑</a></footer>
+    </main>
+  </div>
+  <script type="module" src="/site/docs.js"></script>
+</body>
+</html>

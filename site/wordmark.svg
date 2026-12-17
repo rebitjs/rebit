@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 -5 67 26" shape-rendering="crispEdges">
+  <defs>
+    <g id="rebit" fill-rule="evenodd">
+      <path d="M0 0H12V1H14V2H15V10H14V11H12V12H13V13H14V15H15V19H11V16H10V14H9V13H4V19H0ZM4 4V9H10V8H11V5H10V4Z"/>
+      <path d="M17 8H18V6H20V5H28V6H30V8H31V13H21V15H22V16H30V18H28V19H20V18H18V16H17ZM21 11H27V9H26V8H22V9H21Z"/>
+      <path d="M33 0H37V6H39V5H44V6H46V8H47V16H46V18H44V19H33ZM37 10V15H42V14H43V10H42V9H38V10Z"/>
+      <path d="M49 6H54V19H49Z"/>
+      <path d="M48 -4H50V-3H51V-1H52V-4H53V-5H55V-2H54V0H55V2H54V3H49V2H48V0H49V-1H48Z"/>
+      <path d="M58 1H62V5H67V9H62V14H63V15H67V19H61V18H59V17H58V9H56V5H58Z"/>
+    </g>
+  </defs>
+  <use href="#rebit" y="2" fill="#275191"/>
+  <use href="#rebit" y="1" fill="#83e7d2"/>
+  <use href="#rebit" fill="#edfff8"/>
+  <path d="M49 0h1v1h-1zm4 0h1v1h-1zm-2 1h1v1h-1z" fill="#152e61"/>
+</svg>
