@@ -13,7 +13,7 @@ mountMap(byId('map'))
 
 const { web, development } = audit
 const count = n => n.toLocaleString('en-US')
-byId('passed-tests').textContent = count(web.asserted + web.unasserted)
+byId('passed-tests').textContent = count(web.asserted + web.unasserted + development.asserted + development.unasserted)
 byId('audit-version').textContent = audit.tag
 byId('audit-download').href = byId('footer-report').href = report
 

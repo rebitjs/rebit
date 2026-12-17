@@ -206,6 +206,10 @@ progress::-webkit-progress-value { background: var(--mint) }
   #start .panel pre { padding-inline: 12px }
   #start .panel pre code { font-size: clamp(10px,3vw,13px) }
 }
+#support { display: grid; justify-items: center; gap: 20px; border-top: 1px solid var(--line); text-align: center }
+#support a { max-width: 100%; border: 1px solid #d5ccff54; border-radius: 8px }
+#support a:hover { border-color: var(--mint) }
+#support img { display: block; max-width: 100%; height: auto }
 footer a { color: #d3cfe7 }
 footer a:hover { color: var(--mint) }
 footer { border-top: 1px solid var(--line); background: #100f20; font-size: 15px }
@@ -315,5 +319,6 @@ footer nav a[download]::after { content: '↓'; color: var(--mint); margin-left:
   .chart-heading { font-size: 10px }
 }
 @media (max-width: 350px) {
+  header .docs-link { padding-inline: 8px }
   .actions .button { font-size: 13px; padding-inline: 9px }
 }
